@@ -25,6 +25,7 @@
         </svg>
         <span class="brand-name">CatCare</span>
       </div>
+      <svg class="doodle-whiskers" viewBox="0 0 120 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M52 17c-10-5-22-7-34-6M52 21c-10-1-21 2-30 7M52 13c-9-8-19-11-30-11"/><path d="M68 17c10-5 22-7 34-6M68 21c10-1 21 2 30 7M68 13c9-8 19-11 30-11"/><circle cx="60" cy="17" r="5" fill="currentColor" stroke="none"/></svg>
       <h1 id="auth-title">Welcome back</h1>
       <p class="auth-sub" id="auth-sub">Log in with your email and PIN to see your cats.</p>
 
@@ -203,8 +204,17 @@
           <input type="date" id="r-date" required />
         </div>
         <div class="field">
+          <label for="r-brand" id="r-brand-label">Vaccine name <span class="opt">optional</span></label>
+          <select id="r-brand"></select>
+        </div>
+        <div class="field">
+          <label for="r-cost">Cost paid <span class="opt">optional</span></label>
+          <input type="number" id="r-cost" min="0" step="1" inputmode="numeric" placeholder="e.g. 1200" />
+          <p class="hint" id="r-cost-hint"></p>
+        </div>
+        <div class="field">
           <label for="r-label">Note <span class="opt">optional</span></label>
-          <input type="text" id="r-label" placeholder="Vaccine brand, clinic, vet's name" />
+          <input type="text" id="r-label" placeholder="Clinic or vet's name" />
         </div>
         <p class="form-error" id="record-error" role="alert" hidden></p>
         <div class="modal-actions">

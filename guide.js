@@ -50,6 +50,18 @@ const GUIDE = {
         ["3-6 months", "Har mahine"], ["6 months ke baad", "Har 3 mahine"],
       ],
     },
+    cost: {
+      h2: "Kitna kharcha aata hai?",
+      intro: "India mein approximate rates (city aur clinic ke hisaab se badalte hain):",
+      headers: ["Kya", "Common names", "Approx cost"],
+      rows: [
+        ["Tricat / FVRCP", "Nobivac Feline 1-HCP, Megavac Feli, Felocell CVR, Purevax RCP", "₹800 se ₹1,500 per dose"],
+        ["Anti-rabies", "Nobivac Rabies, Rabisin, Defensor, Raksharab", "₹400 se ₹800 per dose"],
+        ["Deworming tablet", "Drontal Cat, Kiwof Cat, Milbemax", "₹80 se ₹250 per tablet"],
+        ["Vet consultation", "-", "₹300 se ₹800 per visit"],
+      ],
+      outro: "Pehle saal ka total kharcha aam taur par ₹3,000 se ₹6,000 ke beech aata hai. Yeh treatment ke kharche se bahut kam hai.",
+    },
     dewormQ: {
       h2: "Kya har vaccine se pehle deworm karna zaroori hai?",
       no: "Nahi.",
@@ -141,6 +153,18 @@ const GUIDE = {
         ["2 हफ़्ते", "पहली"], ["4 हफ़्ते", "दूसरी"], ["6 हफ़्ते", "तीसरी"], ["8 हफ़्ते", "चौथी"],
         ["3-6 महीने", "हर महीने"], ["6 महीने के बाद", "हर 3 महीने"],
       ],
+    },
+    cost: {
+      h2: "कितना खर्च आता है?",
+      intro: "भारत में अनुमानित रेट (शहर और क्लिनिक के हिसाब से बदलते हैं):",
+      headers: ["क्या", "आम नाम", "अनुमानित खर्च"],
+      rows: [
+        ["ट्राइकैट / FVRCP", "Nobivac Feline 1-HCP, Megavac Feli, Felocell CVR, Purevax RCP", "₹800 से ₹1,500 प्रति डोज़"],
+        ["रेबीज़", "Nobivac Rabies, Rabisin, Defensor, Raksharab", "₹400 से ₹800 प्रति डोज़"],
+        ["डीवॉर्मिंग टैबलेट", "Drontal Cat, Kiwof Cat, Milbemax", "₹80 से ₹250 प्रति टैबलेट"],
+        ["वेट कंसल्टेशन", "-", "₹300 से ₹800 प्रति विज़िट"],
+      ],
+      outro: "पहले साल का कुल खर्च आमतौर पर ₹3,000 से ₹6,000 के बीच आता है। यह इलाज के खर्च से बहुत कम है।",
     },
     dewormQ: {
       h2: "क्या हर वैक्सीन से पहले डीवॉर्म करना ज़रूरी है?",
@@ -234,6 +258,18 @@ const GUIDE = {
         ["3-6 months", "Every month"], ["After 6 months", "Every 3 months"],
       ],
     },
+    cost: {
+      h2: "How much does it cost?",
+      intro: "Approximate rates in India (they vary by city and clinic):",
+      headers: ["What", "Common names", "Approx cost"],
+      rows: [
+        ["Tricat / FVRCP", "Nobivac Feline 1-HCP, Megavac Feli, Felocell CVR, Purevax RCP", "₹800 to ₹1,500 per dose"],
+        ["Anti-rabies", "Nobivac Rabies, Rabisin, Defensor, Raksharab", "₹400 to ₹800 per dose"],
+        ["Deworming tablet", "Drontal Cat, Kiwof Cat, Milbemax", "₹80 to ₹250 per tablet"],
+        ["Vet consultation", "-", "₹300 to ₹800 per visit"],
+      ],
+      outro: "The first year usually totals between ₹3,000 and ₹6,000. That is far less than the cost of treating a sick cat.",
+    },
     dewormQ: {
       h2: "Is deworming needed before every vaccine?",
       no: "No.",
@@ -325,6 +361,18 @@ const GUIDE = {
         ["2 અઠવાડિયાં", "પહેલી"], ["4 અઠવાડિયાં", "બીજી"], ["6 અઠવાડિયાં", "ત્રીજી"], ["8 અઠવાડિયાં", "ચોથી"],
         ["3-6 મહિના", "દર મહિને"], ["6 મહિના પછી", "દર 3 મહિને"],
       ],
+    },
+    cost: {
+      h2: "કેટલો ખર્ચ થાય છે?",
+      intro: "ભારતમાં અંદાજિત ભાવ (શહેર અને ક્લિનિક પ્રમાણે બદલાય છે):",
+      headers: ["શું", "સામાન્ય નામ", "અંદાજિત ખર્ચ"],
+      rows: [
+        ["ટ્રાઇકેટ / FVRCP", "Nobivac Feline 1-HCP, Megavac Feli, Felocell CVR, Purevax RCP", "₹800 થી ₹1,500 પ્રતિ ડોઝ"],
+        ["હડકવા", "Nobivac Rabies, Rabisin, Defensor, Raksharab", "₹400 થી ₹800 પ્રતિ ડોઝ"],
+        ["ડીવોર્મિંગ ટેબ્લેટ", "Drontal Cat, Kiwof Cat, Milbemax", "₹80 થી ₹250 પ્રતિ ટેબ્લેટ"],
+        ["વેટ કન્સલ્ટેશન", "-", "₹300 થી ₹800 પ્રતિ વિઝિટ"],
+      ],
+      outro: "પહેલા વર્ષનો કુલ ખર્ચ સામાન્ય રીતે ₹3,000 થી ₹6,000 વચ્ચે આવે છે. આ સારવારના ખર્ચ કરતાં ઘણો ઓછો છે.",
     },
     dewormQ: {
       h2: "શું દરેક રસી પહેલાં ડીવોર્મ કરવું જરૂરી છે?",
@@ -428,6 +476,13 @@ function renderGuide(lang) {
     <section class="gcard">
       <h2>${t.deworm.h2}</h2>
       ${tableHtml(t.deworm.headers, t.deworm.rows)}
+    </section>
+
+    <section class="gcard">
+      <h2>${t.cost.h2}</h2>
+      <p>${t.cost.intro}</p>
+      ${tableHtml(t.cost.headers, t.cost.rows)}
+      <p>${t.cost.outro}</p>
     </section>
 
     <section class="gcard">

@@ -28,14 +28,58 @@ body {
   font-family: "IBM Plex Sans", "IBM Plex Sans Devanagari", "Noto Sans Gujarati", -apple-system, "Segoe UI", sans-serif;
   background-color: var(--bg);
   background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='%23D95B43' fill-opacity='0.05'%3E%3Cg transform='translate(50 46) rotate(-18)'%3E%3Cellipse cx='0' cy='7' rx='11' ry='8'/%3E%3Cellipse cx='-11' cy='-5' rx='4' ry='5.5'/%3E%3Cellipse cx='-4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='11' cy='-5' rx='4' ry='5.5'/%3E%3C/g%3E%3Cg transform='translate(160 150) rotate(22) scale(0.8)'%3E%3Cellipse cx='0' cy='7' rx='11' ry='8'/%3E%3Cellipse cx='-11' cy='-5' rx='4' ry='5.5'/%3E%3Cellipse cx='-4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='11' cy='-5' rx='4' ry='5.5'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
     radial-gradient(640px 420px at 88% -8%, rgba(255, 170, 110, 0.22), transparent 70%),
     radial-gradient(520px 380px at -8% 24%, rgba(217, 91, 67, 0.10), transparent 70%);
+  background-repeat: repeat, no-repeat, no-repeat;
   background-attachment: fixed;
   color: var(--ink);
   font-size: 16px;
   line-height: 1.55;
   min-height: 100vh;
 }
+
+/* ---------- Cat shapes and doodles ---------- */
+.auth-card::before, .auth-card::after,
+.cat-card::before, .cat-card::after,
+.track::before, .track::after,
+.gcard::before, .gcard::after,
+.empty-state::before, .empty-state::after,
+.guide-cta::before, .guide-cta::after,
+.gfinal::before, .gfinal::after {
+  content: "";
+  position: absolute;
+  top: -19px;
+  width: 42px;
+  height: 32px;
+  background: linear-gradient(to top, var(--peach-deep), var(--primary));
+  clip-path: polygon(50% 0%, 4% 100%, 96% 100%);
+  z-index: -1;
+}
+.auth-card::before, .cat-card::before, .track::before, .gcard::before,
+.empty-state::before, .guide-cta::before, .gfinal::before {
+  left: 26px;
+  transform: rotate(-14deg);
+}
+.auth-card::after, .cat-card::after, .track::after, .gcard::after,
+.empty-state::after, .guide-cta::after, .gfinal::after {
+  right: 26px;
+  transform: rotate(14deg);
+}
+.auth-card, .cat-card, .track, .gcard, .empty-state, .guide-cta, .gfinal {
+  position: relative;
+}
+
+.doodle-whiskers {
+  display: block;
+  width: 130px;
+  color: var(--peach-deep);
+  margin: 6px 0 0;
+}
+.doodle-center { margin: 0 auto 10px; }
+
+.empty-cat { color: var(--peach-deep); margin-bottom: 10px; }
+.empty-cat svg { width: 64px; height: 64px; }
 
 [hidden] { display: none !important; }
 
@@ -72,16 +116,7 @@ input, select { font: inherit; }
   box-shadow: var(--shadow);
   padding: 36px 32px;
   position: relative;
-  overflow: hidden;
 }
-.auth-card::before {
-  content: "";
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 6px;
-  background: linear-gradient(90deg, var(--primary), var(--peach-deep));
-}
-
 .auth-card .brand { margin-bottom: 24px; }
 .auth-card h1 { margin-bottom: 6px; }
 .auth-sub { color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; }
@@ -296,6 +331,75 @@ input, select { font: inherit; }
 }
 .cat-avatar svg { width: 26px; height: 26px; }
 .cat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* little ears on every cat avatar */
+.cat-avatar.has-ears { position: relative; overflow: visible; }
+.cat-avatar.has-ears img { border-radius: 50%; }
+.cat-avatar.has-ears::before, .cat-avatar.has-ears::after {
+  content: "";
+  position: absolute;
+  top: -7px;
+  width: 18px; height: 15px;
+  background: var(--primary);
+  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+}
+.cat-avatar.has-ears::before { left: 3px; transform: rotate(-20deg); }
+.cat-avatar.has-ears::after { right: 3px; transform: rotate(20deg); }
+.detail-head .cat-avatar.has-ears::before,
+.detail-head .cat-avatar.has-ears::after { width: 24px; height: 20px; top: -10px; }
+
+/* ---------- Vaccine names and cost ---------- */
+.track-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--primary-soft);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.fact-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--primary-dark);
+  margin-bottom: 6px;
+}
+.fact-value { display: flex; flex-wrap: wrap; gap: 6px; }
+.brand-chip {
+  background: var(--surface);
+  border: 1px solid var(--peach-deep);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+.fact-cost { font-size: 1.05rem; font-weight: 700; color: var(--primary-dark); display: block; }
+
+.history-cost {
+  font-weight: 600;
+  color: var(--primary-dark);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.spend-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 22px;
+  margin-bottom: 24px;
+}
+.spend-card > svg { width: 38px; height: 38px; color: var(--peach-deep); flex-shrink: 0; }
+.spend-label { font-size: 0.85rem; color: var(--muted); }
+.spend-total { font-size: 1.6rem; font-weight: 700; color: var(--primary-dark); line-height: 1.2; }
+.spend-sub { font-size: 0.82rem; color: var(--muted); }
 .cat-card-name { font-weight: 600; font-size: 1.05rem; }
 .cat-card-age { color: var(--muted); font-size: 0.87rem; }
 

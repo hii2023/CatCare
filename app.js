@@ -103,6 +103,40 @@ const FVRCP_KITTEN_CUTOFF = 16 * WEEK; // 112 days
 const RABIES_MIN_AGE = 12 * WEEK;      // 84 days
 const DEWORM_MIN_AGE = 2 * WEEK;       // 14 days
 
+/* Vaccine and dewormer brands commonly available in India, with
+   approximate clinic price ranges. Prices vary a lot by city and clinic. */
+
+const BRANDS = {
+  fvrcp: [
+    "Nobivac Feline 1-HCP (Tricat)",
+    "Megavac Feli",
+    "Felocell CVR",
+    "Purevax RCP",
+    "Fel-O-Vax",
+  ],
+  rabies: [
+    "Nobivac Rabies",
+    "Rabisin",
+    "Defensor",
+    "Raksharab",
+  ],
+  deworm: [
+    "Drontal Cat",
+    "Drontal Plus",
+    "Kiwof Cat",
+    "Milbemax",
+    "Praziquantel + Pyrantel (generic)",
+  ],
+};
+
+const COST = {
+  fvrcp: "₹800 to ₹1,500 per dose",
+  rabies: "₹400 to ₹800 per dose",
+  deworm: "₹80 to ₹250 per tablet",
+};
+
+const CONSULT_COST = "₹300 to ₹800";
+
 function recordsOf(cat, kind) {
   return (cat.records || [])
     .filter((r) => r.kind === kind)
@@ -201,6 +235,8 @@ function catTracks(cat) {
       title: "FVRCP vaccine (core)",
       sub: "Protects against panleukopenia, herpesvirus and calicivirus. Every cat needs this.",
       note: "Schedule: first dose at 6 to 8 weeks, then a booster every 3 to 4 weeks until 16 weeks of age, one booster at 1 year, then a yearly booster.",
+      brands: BRANDS.fvrcp,
+      cost: COST.fvrcp,
       status: fvrcpStatus(cat),
     },
     {
@@ -208,6 +244,8 @@ function catTracks(cat) {
       title: "Anti-rabies vaccine (core)",
       sub: "Required in India for every cat, including indoor cats.",
       note: "Schedule: first shot at 12 weeks or older, a booster at 1 year, then a yearly booster.",
+      brands: BRANDS.rabies,
+      cost: COST.rabies,
       status: rabiesStatus(cat),
     },
     {
@@ -215,6 +253,8 @@ function catTracks(cat) {
       title: "Deworming",
       sub: "Yes, deworming is needed. It clears intestinal worms, which are very common in kittens.",
       note: `Schedule at this age: ${dewormInterval}. Kittens: every 2 weeks from 2 weeks of age until 12 weeks, then monthly until 6 months, then every 3 months for life. Tip: deworm 3 to 7 days before the first vaccine shot; after that, both follow their own schedules.`,
+      brands: BRANDS.deworm,
+      cost: COST.deworm,
       status: dewormStatus(cat),
     },
   ];
@@ -245,10 +285,15 @@ const CAT_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d
 
 const TRASH_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>`;
 
+const PAW_SVG = `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><ellipse cx="16" cy="22" rx="8" ry="6"/><ellipse cx="6.5" cy="13" rx="3.2" ry="4.4"/><ellipse cx="12.5" cy="8.5" rx="3.2" ry="4.4"/><ellipse cx="19.5" cy="8.5" rx="3.2" ry="4.4"/><ellipse cx="25.5" cy="13" rx="3.2" ry="4.4"/></svg>`;
+
+const WHISKERS_SVG = `<svg class="doodle-whiskers" viewBox="0 0 120 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M52 17c-10-5-22-7-34-6M52 21c-10-1-21 2-30 7M52 13c-9-8-19-11-30-11"/><path d="M68 17c10-5 22-7 34-6M68 21c10-1 21 2 30 7M68 13c9-8 19-11 30-11"/><circle cx="60" cy="17" r="5" fill="currentColor" stroke="none"/></svg>`;
+
 function avatarHtml(cat) {
-  return cat.photo
-    ? `<div class="cat-avatar"><img src="${cat.photo}" alt="${esc(cat.name)}" /></div>`
-    : `<div class="cat-avatar">${CAT_SVG}</div>`;
+  const inner = cat.photo
+    ? `<img src="${cat.photo}" alt="${esc(cat.name)}" />`
+    : CAT_SVG;
+  return `<div class="cat-avatar has-ears">${inner}</div>`;
 }
 
 function compressPhoto(file) {
@@ -323,8 +368,10 @@ function renderDashboard() {
   // cat cards
   if (cats.length === 0) {
     $("cats-grid").innerHTML = `<div class="empty-state">
+      <div class="empty-cat">${CAT_SVG}</div>
       <p class="big">No cats yet</p>
       <p>Tap "Add a cat" and enter the name and date of birth to begin.</p>
+      ${WHISKERS_SVG.replace('class="doodle-whiskers"', 'class="doodle-whiskers doodle-center"')}
     </div>`;
   } else {
     $("cats-grid").innerHTML = cats
@@ -385,6 +432,8 @@ function renderDetail() {
 
     <div class="eligibility ${elig.ok ? "ok" : "no"}">${elig.text}</div>
 
+    ${spendHtml(cat)}
+
     <div class="tracks">
       ${tracks.map((t) => trackCard(cat, t)).join("")}
     </div>
@@ -417,14 +466,32 @@ function renderDetail() {
   $("change-photo-btn").addEventListener("click", () => $("detail-photo-input").click());
 }
 
+function spendHtml(cat) {
+  const withCost = (cat.records || []).filter((r) => r.cost != null);
+  if (withCost.length === 0) return "";
+  const total = withCost.reduce((sum, r) => sum + Number(r.cost), 0);
+  return `<div class="spend-card">
+    ${PAW_SVG}
+    <div>
+      <div class="spend-label">Spent on ${esc(cat.name)}'s health so far</div>
+      <div class="spend-total">₹${total.toLocaleString("en-IN")}</div>
+      <div class="spend-sub">across ${withCost.length} record${withCost.length === 1 ? "" : "s"} where you entered a cost</div>
+    </div>
+  </div>`;
+}
+
 function trackCard(cat, t) {
   const history = recordsOf(cat, t.key).reverse();
   const historyHtml = history.length
-    ? history.map((r) => `<div class="history-item">
+    ? history.map((r) => {
+        const bits = [r.brand, r.label].filter(Boolean).join(" · ");
+        return `<div class="history-item">
         <span class="history-date">${fmtDate(r.date)}</span>
-        <span class="history-label">${esc(r.label || "")}</span>
+        <span class="history-label">${esc(bits)}</span>
+        ${r.cost != null ? `<span class="history-cost">₹${Number(r.cost).toLocaleString("en-IN")}</span>` : ""}
         <button type="button" class="history-del" data-record="${r.id}" aria-label="Delete this record">${TRASH_SVG}</button>
-      </div>`).join("")
+      </div>`;
+      }).join("")
     : `<div class="history-empty">No records yet.</div>`;
 
   const btnLabel = { fvrcp: "Add vaccine record", rabies: "Add vaccine record", deworm: "Add deworming record" }[t.key];
@@ -436,6 +503,16 @@ function trackCard(cat, t) {
     </div>
     <div class="track-sub">${esc(t.sub)}</div>
     <div class="track-next">${esc(t.status.next)}</div>
+    <div class="track-facts">
+      <div class="fact">
+        <span class="fact-label">${t.key === "deworm" ? "Common tablets in India" : "Common vaccine names in India"}</span>
+        <span class="fact-value">${t.brands.map((b) => `<span class="brand-chip">${esc(b)}</span>`).join("")}</span>
+      </div>
+      <div class="fact">
+        <span class="fact-label">Approximate cost</span>
+        <span class="fact-value fact-cost">${esc(t.cost)}</span>
+      </div>
+    </div>
     <div class="track-note">${esc(t.note)}</div>
     <div class="track-history">
       <div class="track-history-title">History</div>
@@ -664,6 +741,14 @@ function openRecordModal(kind) {
   $("modal-record-sub").textContent = `For ${cat.name}. Enter the date it was given at the clinic.`;
   $("record-form").reset();
   $("record-error").hidden = true;
+
+  $("r-brand-label").innerHTML =
+    (kind === "deworm" ? "Tablet name" : "Vaccine name") + ` <span class="opt">optional</span>`;
+  $("r-brand").innerHTML =
+    `<option value="">Select or leave blank</option>` +
+    BRANDS[kind].map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("") +
+    `<option value="Other">Other</option>`;
+  $("r-cost-hint").textContent = `Typical in India: ${COST[kind]}. Vet consultation is usually ${CONSULT_COST} extra.`;
   $("r-date").value = toInputDate(today());
   $("r-date").max = toInputDate(today());
   $("modal-record").hidden = false;
@@ -683,6 +768,8 @@ $("record-form").addEventListener("submit", async (e) => {
       p_kind: state.recordKind,
       p_given_on: $("r-date").value,
       p_label: $("r-label").value.trim() || null,
+      p_brand: $("r-brand").value || null,
+      p_cost: $("r-cost").value === "" ? null : Number($("r-cost").value),
     });
     $("modal-record").hidden = true;
     renderDetail();
