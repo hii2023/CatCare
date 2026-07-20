@@ -245,6 +245,41 @@ const CAT_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d
 
 const TRASH_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>`;
 
+function avatarHtml(cat) {
+  return cat.photo
+    ? `<div class="cat-avatar"><img src="${cat.photo}" alt="${esc(cat.name)}" /></div>`
+    : `<div class="cat-avatar">${CAT_SVG}</div>`;
+}
+
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Please choose an image file"));
+      return;
+    }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const size = 400;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      const s = Math.min(img.width, img.height);
+      const sx = (img.width - s) / 2;
+      const sy = (img.height - s) / 2;
+      ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read that image"));
+    };
+    img.src = url;
+  });
+}
+
 function show(view) {
   $("view-auth").hidden = view !== "auth";
   $("view-app").hidden = view === "auth";
@@ -299,7 +334,7 @@ function renderDashboard() {
           .join("");
         return `<button type="button" class="cat-card cat-card-open" data-cat="${cat.id}">
           <div class="cat-card-head">
-            <div class="cat-avatar">${CAT_SVG}</div>
+            ${avatarHtml(cat)}
             <div>
               <div class="cat-card-name">${esc(cat.name)}</div>
               <div class="cat-card-age">${esc(ageText(parseDate(cat.dob)))}${cat.breed ? " · " + esc(cat.breed) : ""}</div>
@@ -340,10 +375,11 @@ function renderDetail() {
 
   $("detail-content").innerHTML = `
     <div class="detail-head">
-      <div class="cat-avatar">${CAT_SVG}</div>
+      ${avatarHtml(cat)}
       <div class="detail-title">
         <h1>${esc(cat.name)}</h1>
         <div class="detail-meta">${esc(meta)}</div>
+        <button type="button" class="photo-change" id="change-photo-btn">${cat.photo ? "Change photo" : "Add photo"}</button>
       </div>
     </div>
 
@@ -378,6 +414,7 @@ function renderDetail() {
     el.addEventListener("click", () => deleteRecord(el.dataset.record))
   );
   $("delete-cat-btn").addEventListener("click", deleteCat);
+  $("change-photo-btn").addEventListener("click", () => $("detail-photo-input").click());
 }
 
 function trackCard(cat, t) {
@@ -514,9 +551,42 @@ $("back-btn").addEventListener("click", () => { renderDashboard(); show("dashboa
 
 /* ================= Cat modal ================= */
 
+let newCatPhoto = null;
+
+function setPhotoPreview(dataUrl) {
+  newCatPhoto = dataUrl;
+  const circle = $("photo-pick-btn");
+  if (dataUrl) {
+    circle.classList.add("has-photo");
+    circle.innerHTML = `<img src="${dataUrl}" alt="Selected photo" />`;
+    $("photo-clear-btn").hidden = false;
+  } else {
+    circle.classList.remove("has-photo");
+    circle.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="4"/></svg>`;
+    $("photo-clear-btn").hidden = true;
+  }
+}
+
+$("photo-pick-btn").addEventListener("click", () => $("c-photo").click());
+$("photo-clear-btn").addEventListener("click", () => {
+  $("c-photo").value = "";
+  setPhotoPreview(null);
+});
+$("c-photo").addEventListener("change", async () => {
+  const file = $("c-photo").files[0];
+  if (!file) return;
+  try {
+    setPhotoPreview(await compressPhoto(file));
+  } catch (err) {
+    $("cat-error").textContent = err.message;
+    $("cat-error").hidden = false;
+  }
+});
+
 $("add-cat-btn").addEventListener("click", () => {
   $("cat-form").reset();
   $("cat-error").hidden = true;
+  setPhotoPreview(null);
   $("c-dob").max = toInputDate(today());
   $("modal-cat").hidden = false;
   $("c-name").focus();
@@ -530,12 +600,14 @@ $("cat-form").addEventListener("submit", async (e) => {
   btn.disabled = true;
   btn.textContent = "Saving...";
   try {
+    const genderInput = document.querySelector('input[name="c-gender"]:checked');
     state.data = await rpc("cc_add_cat", {
       ...creds(),
       p_name: $("c-name").value.trim(),
       p_dob: $("c-dob").value,
-      p_gender: $("c-gender").value || null,
-      p_breed: $("c-breed").value.trim() || null,
+      p_gender: genderInput ? genderInput.value : null,
+      p_breed: $("c-breed").value || null,
+      p_photo: newCatPhoto,
     });
     $("modal-cat").hidden = true;
     renderDashboard();
@@ -545,6 +617,23 @@ $("cat-form").addEventListener("submit", async (e) => {
   } finally {
     btn.disabled = false;
     btn.textContent = "Save cat";
+  }
+});
+
+$("detail-photo-input").addEventListener("change", async () => {
+  const file = $("detail-photo-input").files[0];
+  $("detail-photo-input").value = "";
+  if (!file) return;
+  try {
+    const photo = await compressPhoto(file);
+    state.data = await rpc("cc_set_cat_photo", {
+      ...creds(),
+      p_cat_id: state.currentCatId,
+      p_photo: photo,
+    });
+    renderDetail();
+  } catch (err) {
+    alert(err.message);
   }
 });
 

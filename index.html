@@ -125,6 +125,7 @@
         All cats
       </button>
       <div id="detail-content"></div>
+      <input type="file" id="detail-photo-input" accept="image/*" hidden />
     </main>
   </div>
 
@@ -142,19 +143,46 @@
           <input type="date" id="c-dob" required />
           <p class="hint">An estimate is fine. The schedule is calculated from this date.</p>
         </div>
-        <div class="field-row">
-          <div class="field">
-            <label for="c-gender">Gender <span class="opt">optional</span></label>
-            <select id="c-gender">
-              <option value="">Select</option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-            </select>
+        <div class="field">
+          <label>Photo <span class="opt">optional</span></label>
+          <div class="photo-pick">
+            <button type="button" class="photo-circle" id="photo-pick-btn" aria-label="Add a photo of your cat">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="4"/></svg>
+            </button>
+            <div>
+              <p class="hint">Tap the circle to add a photo. We resize it automatically.</p>
+              <button type="button" class="link" id="photo-clear-btn" hidden>Remove photo</button>
+            </div>
+            <input type="file" id="c-photo" accept="image/*" hidden />
           </div>
-          <div class="field">
-            <label for="c-breed">Breed <span class="opt">optional</span></label>
-            <input type="text" id="c-breed" placeholder="e.g. Indie" />
+        </div>
+        <div class="field">
+          <span class="field-label-text" style="display:block;font-weight:600;font-size:0.9rem;margin-bottom:6px;">Gender <span class="opt">optional</span></span>
+          <div class="seg" role="radiogroup" aria-label="Gender">
+            <label class="seg-opt"><input type="radio" name="c-gender" value="Male" /><span>Male</span></label>
+            <label class="seg-opt"><input type="radio" name="c-gender" value="Female" /><span>Female</span></label>
           </div>
+        </div>
+        <div class="field">
+          <label for="c-breed">Breed <span class="opt">optional</span></label>
+          <select id="c-breed">
+            <option value="">Select breed</option>
+            <option value="Indie (Desi)">Indie (Desi)</option>
+            <option value="Persian">Persian</option>
+            <option value="Bengal">Bengal</option>
+            <option value="Bombay">Bombay</option>
+            <option value="British Shorthair">British Shorthair</option>
+            <option value="Exotic Shorthair">Exotic Shorthair</option>
+            <option value="Himalayan">Himalayan</option>
+            <option value="Maine Coon">Maine Coon</option>
+            <option value="Munchkin">Munchkin</option>
+            <option value="Ragdoll">Ragdoll</option>
+            <option value="Russian Blue">Russian Blue</option>
+            <option value="Siamese">Siamese</option>
+            <option value="Siberian">Siberian</option>
+            <option value="Sphynx">Sphynx</option>
+            <option value="Mixed / Other">Mixed / Other</option>
+          </select>
         </div>
         <p class="form-error" id="cat-error" role="alert" hidden></p>
         <div class="modal-actions">
