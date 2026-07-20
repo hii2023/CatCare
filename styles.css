@@ -1,14 +1,14 @@
 :root {
-  --bg: #FAF3EA;
+  --bg: #FFF7EC;
   --surface: #FFFFFF;
-  --ink: #3B2E24;
-  --muted: #75655A;
-  --border: #EFE2D3;
-  --primary: #D95B43;
-  --primary-dark: #B84730;
-  --primary-soft: #FBEAE3;
-  --peach: #FFE3CE;
-  --peach-deep: #FFCDA6;
+  --ink: #3A2A14;
+  --muted: #7A6449;
+  --border: #F2E3CE;
+  --primary: #F07316;
+  --primary-dark: #C55A0C;
+  --primary-soft: #FFEEDC;
+  --peach: #FFE2C2;
+  --peach-deep: #FDBA74;
   --danger: #B3261E;
   --danger-soft: #FCEEEC;
   --warn: #A96A0B;
@@ -23,12 +23,13 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 html { -webkit-text-size-adjust: 100%; }
+html, body { overflow-x: hidden; }
 
 body {
   font-family: "IBM Plex Sans", "IBM Plex Sans Devanagari", "Noto Sans Gujarati", -apple-system, "Segoe UI", sans-serif;
   background-color: var(--bg);
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='%23D95B43' fill-opacity='0.05'%3E%3Cg transform='translate(50 46) rotate(-18)'%3E%3Cellipse cx='0' cy='7' rx='11' ry='8'/%3E%3Cellipse cx='-11' cy='-5' rx='4' ry='5.5'/%3E%3Cellipse cx='-4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='11' cy='-5' rx='4' ry='5.5'/%3E%3C/g%3E%3Cg transform='translate(160 150) rotate(22) scale(0.8)'%3E%3Cellipse cx='0' cy='7' rx='11' ry='8'/%3E%3Cellipse cx='-11' cy='-5' rx='4' ry='5.5'/%3E%3Cellipse cx='-4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='11' cy='-5' rx='4' ry='5.5'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='%23F07316' fill-opacity='0.05'%3E%3Cg transform='translate(50 46) rotate(-18)'%3E%3Cellipse cx='0' cy='7' rx='11' ry='8'/%3E%3Cellipse cx='-11' cy='-5' rx='4' ry='5.5'/%3E%3Cellipse cx='-4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='11' cy='-5' rx='4' ry='5.5'/%3E%3C/g%3E%3Cg transform='translate(160 150) rotate(22) scale(0.8)'%3E%3Cellipse cx='0' cy='7' rx='11' ry='8'/%3E%3Cellipse cx='-11' cy='-5' rx='4' ry='5.5'/%3E%3Cellipse cx='-4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='4' cy='-11' rx='4' ry='5.5'/%3E%3Cellipse cx='11' cy='-5' rx='4' ry='5.5'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
     radial-gradient(640px 420px at 88% -8%, rgba(255, 170, 110, 0.22), transparent 70%),
     radial-gradient(520px 380px at -8% 24%, rgba(217, 91, 67, 0.10), transparent 70%);
   background-repeat: repeat, no-repeat, no-repeat;
@@ -39,35 +40,35 @@ body {
   min-height: 100vh;
 }
 
-/* ---------- Cat shapes and doodles ---------- */
-.auth-card::before, .auth-card::after,
-.cat-card::before, .cat-card::after,
-.track::before, .track::after,
-.gcard::before, .gcard::after,
-.empty-state::before, .empty-state::after,
-.guide-cta::before, .guide-cta::after,
-.gfinal::before, .gfinal::after {
+/* ---------- Cat tails and doodles ---------- */
+.auth-card::after,
+.cat-card::after,
+.track::after,
+.gcard::after,
+.empty-state::after,
+.guide-cta::after,
+.gfinal::after {
   content: "";
   position: absolute;
-  top: -19px;
-  width: 42px;
-  height: 32px;
-  background: linear-gradient(to top, var(--peach-deep), var(--primary));
-  clip-path: polygon(50% 0%, 4% 100%, 96% 100%);
+  right: -44px;
+  bottom: 22px;
+  width: 58px;
+  height: 44px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='48' viewBox='0 0 64 48'%3E%3Cpath d='M0 40C24 44 46 36 52 21c4-11-3-18-11-14-7 4-4 14 5 13' fill='none' stroke='%23F07316' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/contain;
   z-index: -1;
-}
-.auth-card::before, .cat-card::before, .track::before, .gcard::before,
-.empty-state::before, .guide-cta::before, .gfinal::before {
-  left: 26px;
-  transform: rotate(-14deg);
-}
-.auth-card::after, .cat-card::after, .track::after, .gcard::after,
-.empty-state::after, .guide-cta::after, .gfinal::after {
-  right: 26px;
-  transform: rotate(14deg);
+  pointer-events: none;
 }
 .auth-card, .cat-card, .track, .gcard, .empty-state, .guide-cta, .gfinal {
   position: relative;
+}
+
+@media (max-width: 700px) {
+  .auth-card::after, .cat-card::after, .track::after,
+  .gcard::after, .empty-state::after, .guide-cta::after, .gfinal::after {
+    right: -34px;
+    width: 46px;
+    height: 34px;
+  }
 }
 
 .doodle-whiskers {
@@ -332,21 +333,8 @@ input, select { font: inherit; }
 .cat-avatar svg { width: 26px; height: 26px; }
 .cat-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
-/* little ears on every cat avatar */
-.cat-avatar.has-ears { position: relative; overflow: visible; }
+.cat-avatar.has-ears { position: relative; }
 .cat-avatar.has-ears img { border-radius: 50%; }
-.cat-avatar.has-ears::before, .cat-avatar.has-ears::after {
-  content: "";
-  position: absolute;
-  top: -7px;
-  width: 18px; height: 15px;
-  background: var(--primary);
-  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-}
-.cat-avatar.has-ears::before { left: 3px; transform: rotate(-20deg); }
-.cat-avatar.has-ears::after { right: 3px; transform: rotate(20deg); }
-.detail-head .cat-avatar.has-ears::before,
-.detail-head .cat-avatar.has-ears::after { width: 24px; height: 20px; top: -10px; }
 
 /* ---------- Vaccine names and cost ---------- */
 .track-facts {
@@ -384,6 +372,99 @@ input, select { font: inherit; }
   font-size: 0.9rem;
   white-space: nowrap;
 }
+
+/* ---------- Road ahead plan ---------- */
+.plan {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 22px;
+  margin-bottom: 24px;
+}
+.plan-head { margin-bottom: 14px; }
+.plan-head h2 { margin-bottom: 2px; }
+.plan-head .muted { font-size: 0.88rem; }
+
+.plan-list { list-style: none; margin: 0; padding: 0; position: relative; }
+.plan-list::before {
+  content: "";
+  position: absolute;
+  left: 41px; top: 12px; bottom: 12px;
+  width: 2px;
+  background: repeating-linear-gradient(to bottom, var(--peach-deep) 0 5px, transparent 5px 10px);
+}
+.plan-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 0;
+  position: relative;
+}
+.plan-tag {
+  flex-shrink: 0;
+  width: 84px;
+  text-align: center;
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 5px 0;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--peach-deep);
+  color: var(--primary-dark);
+  position: relative;
+  z-index: 1;
+}
+.plan-deworm .plan-tag { border-color: var(--border); color: var(--muted); }
+.plan-body { flex: 1; min-width: 0; }
+.plan-title { display: block; font-weight: 600; font-size: 0.95rem; }
+.plan-note { display: block; font-size: 0.82rem; color: var(--muted); }
+.plan-date {
+  text-align: right;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.plan-when { display: block; font-weight: 400; font-size: 0.8rem; color: var(--muted); }
+
+@media (max-width: 520px) {
+  .plan-list::before { display: none; }
+  .plan-item { flex-wrap: wrap; gap: 8px; }
+  .plan-tag { width: auto; padding: 4px 12px; }
+  .plan-date { width: 100%; text-align: left; }
+  .plan-when { display: inline; margin-left: 6px; }
+}
+
+/* ---------- Photo cropper ---------- */
+.crop-stage {
+  position: relative;
+  width: min(100%, 300px);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto 14px;
+  background: #2A1E10;
+  border-radius: 16px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.crop-stage:active { cursor: grabbing; }
+.crop-stage canvas { display: block; width: 100%; height: 100%; }
+.crop-mask {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(42, 30, 16, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  margin: 8%;
+}
+.crop-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.crop-controls label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.crop-controls input[type="range"] { flex: 1; accent-color: var(--primary); }
+.crop-hint { font-size: 0.83rem; color: var(--muted); text-align: center; }
 
 .spend-card {
   display: flex;

@@ -225,6 +225,26 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="modal-crop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-crop-title">
+      <h2 id="modal-crop-title">Crop the photo</h2>
+      <p class="muted">Drag to move, use the slider to zoom. Only the circle is saved.</p>
+      <div class="crop-stage" id="crop-stage">
+        <canvas id="crop-canvas" width="640" height="640"></canvas>
+        <div class="crop-mask"></div>
+      </div>
+      <div class="crop-controls">
+        <label for="crop-zoom">Zoom</label>
+        <input type="range" id="crop-zoom" min="1" max="4" step="0.01" value="1" />
+      </div>
+      <p class="crop-hint">Tip: put your cat's face inside the circle.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="button" class="btn btn-primary" id="crop-save">Use this photo</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

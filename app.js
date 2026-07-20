@@ -173,6 +173,21 @@ function notEligibleStatus(eligibleOn, what) {
     next: `Too young right now. ${what} can start from ${fmtDate(eligibleOn)}.` };
 }
 
+/* Minimum gap between two FVRCP doses in the primary series, and the
+   minimum gap we leave between two different injections. */
+const FVRCP_DOSE_GAP = 21;
+const VACCINE_SPACING = 14;
+
+/* The primary FVRCP course is finished only when the cat has had at least
+   two doses AND the last one was given at 16 weeks of age or later. This
+   is what makes a late-starting adult cat get a second dose 3 weeks later
+   instead of jumping straight to a yearly booster. */
+function fvrcpSeriesDone(dob, doses) {
+  if (doses.length < 2) return false;
+  const last = doses[doses.length - 1];
+  return diffDays(last.date, dob) >= FVRCP_KITTEN_CUTOFF;
+}
+
 function fvrcpStatus(cat) {
   const dob = parseDate(cat.dob);
   const doses = recordsOf(cat, "fvrcp");
@@ -184,13 +199,12 @@ function fvrcpStatus(cat) {
   }
 
   const last = doses[doses.length - 1];
-  const ageAtLast = diffDays(last.date, dob);
 
-  if (ageAtLast < FVRCP_KITTEN_CUTOFF) {
-    // kitten series: booster every 3 to 4 weeks until 16 weeks of age
-    return statusFromDue(addDays(last.date, 21), { what: "FVRCP kitten booster" });
+  if (!fvrcpSeriesDone(dob, doses)) {
+    const due = addDays(last.date, FVRCP_DOSE_GAP);
+    const n = doses.length + 1;
+    return statusFromDue(due, { what: `FVRCP dose ${n} (course booster)` });
   }
-  // adult: yearly booster
   return statusFromDue(addDays(last.date, 365), { what: "FVRCP yearly booster" });
 }
 
@@ -223,6 +237,143 @@ function dewormStatus(cat) {
   }
   const last = doses[doses.length - 1];
   return statusFromDue(addDays(last.date, interval), { what: "Deworming" });
+}
+
+/* ================= Catch-up plan =================
+   Simulates the whole road ahead from what has already been given,
+   so a cat starting late (or with everything overdue) gets real dates
+   for every remaining dose instead of one vague "overdue" line.
+   Two injections are never planned within VACCINE_SPACING days of each
+   other, and deworming is pulled 5 days before the next shot. */
+
+function buildPlan(cat) {
+  const dob = parseDate(cat.dob);
+  const t = today();
+  const horizon = addDays(t, 400);
+  const events = [];
+
+  const later = (a, b) => (a > b ? a : b);
+
+  // --- FVRCP: finish the primary course, then the yearly booster
+  const fvrcpDoses = recordsOf(cat, "fvrcp").map((d) => ({ date: d.date }));
+  const sim = fvrcpDoses.slice();
+  let guard = 0;
+  while (!fvrcpSeriesDone(dob, sim) && guard++ < 6) {
+    const last = sim[sim.length - 1];
+    let due = last
+      ? addDays(last.date, FVRCP_DOSE_GAP)
+      : addDays(dob, 8 * WEEK);
+    due = later(due, addDays(dob, FVRCP_MIN_AGE));
+    due = later(due, t);
+    // the dose that completes the course cannot land before 16 weeks of age
+    if (sim.length >= 1) due = later(due, addDays(dob, FVRCP_KITTEN_CUTOFF));
+    events.push({
+      kind: "fvrcp",
+      date: due,
+      title: sim.length === 0 ? "FVRCP first dose" : `FVRCP dose ${sim.length + 1}`,
+      note: "Completes the core course",
+    });
+    sim.push({ date: due });
+  }
+  const lastFvrcp = sim[sim.length - 1];
+  if (lastFvrcp) {
+    const yearly = addDays(lastFvrcp.date, 365);
+    if (yearly <= horizon) {
+      events.push({ kind: "fvrcp", date: yearly, title: "FVRCP yearly booster", note: "Once a year after that" });
+    }
+  }
+
+  // --- Rabies
+  const rabies = recordsOf(cat, "rabies");
+  if (rabies.length === 0) {
+    let due = later(addDays(dob, RABIES_MIN_AGE), t);
+    events.push({ kind: "rabies", date: due, title: "Rabies first shot", note: "From 12 weeks of age" });
+    const boost = addDays(due, 365);
+    if (boost <= horizon) events.push({ kind: "rabies", date: boost, title: "Rabies yearly booster", note: "Once a year after that" });
+  } else {
+    const due = addDays(rabies[rabies.length - 1].date, 365);
+    if (due <= horizon) events.push({ kind: "rabies", date: due, title: "Rabies yearly booster", note: "Once a year" });
+  }
+
+  // --- Space injections apart so two shots are never given together.
+  // A shot given very recently also counts, so a vaccine done today
+  // pushes the next different vaccine out by two weeks.
+  const givenShots = [...recordsOf(cat, "fvrcp"), ...recordsOf(cat, "rabies")]
+    .map((r) => r.date)
+    .sort((a, b) => a - b);
+  const lastGiven = givenShots.length ? givenShots[givenShots.length - 1] : null;
+
+  const shots = events.filter((e) => e.kind !== "deworm").sort((a, b) => a.date - b.date);
+  let prev = lastGiven && diffDays(t, lastGiven) < VACCINE_SPACING ? lastGiven : null;
+  for (const shot of shots) {
+    if (prev && diffDays(shot.date, prev) < VACCINE_SPACING) {
+      shot.date = addDays(prev, VACCINE_SPACING);
+      shot.spaced = true;
+    }
+    prev = shot.date;
+  }
+  shots.sort((a, b) => a.date - b.date);
+
+  // --- Deworming: its own rhythm, plus one 5 days before the next shot
+  const dw = recordsOf(cat, "deworm");
+  let dwLast = dw.length ? dw[dw.length - 1].date : null;
+  let cursor = dwLast ? dwLast : later(addDays(dob, DEWORM_MIN_AGE), t);
+  if (dwLast) {
+    const ageNow = ageDays(dob);
+    const interval = ageNow < 12 * WEEK ? 14 : ageNow < 180 ? 30 : 90;
+    cursor = addDays(dwLast, interval);
+  }
+  cursor = later(cursor, t);
+  let dguard = 0;
+  while (cursor <= horizon && dguard++ < 8) {
+    const ageAt = diffDays(cursor, dob);
+    events.push({ kind: "deworm", date: new Date(cursor), title: "Deworming tablet", note: "Keeps worms away" });
+    const interval = ageAt < 12 * WEEK ? 14 : ageAt < 180 ? 30 : 90;
+    cursor = addDays(cursor, interval);
+  }
+
+  const firstShot = shots[0];
+  if (firstShot) {
+    const pre = addDays(firstShot.date, -5);
+    if (pre >= t && !events.some((e) => e.kind === "deworm" && Math.abs(diffDays(e.date, pre)) <= 3)) {
+      events.push({ kind: "deworm", date: pre, title: "Deworming before the shot", note: "5 days before the vaccine" });
+    }
+  }
+
+  // keep every injection, but only the next couple of deworming doses so
+  // the yearly boosters stay visible
+  const upcoming = events.filter((e) => e.date >= t && e.date <= horizon).sort((a, b) => a.date - b.date);
+  let dwShown = 0;
+  return upcoming
+    .filter((e) => (e.kind === "deworm" ? ++dwShown <= 2 : true))
+    .slice(0, 7);
+}
+
+function planHtml(cat) {
+  const plan = buildPlan(cat);
+  if (!plan.length) return "";
+  const t = today();
+  const labels = { fvrcp: "FVRCP", rabies: "Rabies", deworm: "Deworm" };
+  return `<div class="plan">
+    <div class="plan-head">
+      <h2>The road ahead for ${esc(cat.name)}</h2>
+      <p class="muted">Auto-calculated from what you have already given, with the minimum safe gap between each one.</p>
+    </div>
+    <ol class="plan-list">
+      ${plan.map((e) => {
+        const days = diffDays(e.date, t);
+        const when = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+        return `<li class="plan-item plan-${e.kind}">
+          <span class="plan-tag">${labels[e.kind]}</span>
+          <span class="plan-body">
+            <span class="plan-title">${esc(e.title)}</span>
+            <span class="plan-note">${esc(e.note)}${e.spaced ? " · spaced 2 weeks from the previous shot" : ""}</span>
+          </span>
+          <span class="plan-date">${fmtDate(e.date)}<span class="plan-when">${when}</span></span>
+        </li>`;
+      }).join("")}
+    </ol>
+  </div>`;
 }
 
 function catTracks(cat) {
@@ -296,7 +447,7 @@ function avatarHtml(cat) {
   return `<div class="cat-avatar has-ears">${inner}</div>`;
 }
 
-function compressPhoto(file) {
+function loadImage(file) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
       reject(new Error("Please choose an image file"));
@@ -304,26 +455,134 @@ function compressPhoto(file) {
     }
     const img = new Image();
     const url = URL.createObjectURL(file);
-    img.onload = () => {
-      const size = 400;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      const s = Math.min(img.width, img.height);
-      const sx = (img.width - s) / 2;
-      const sy = (img.height - s) / 2;
-      ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL("image/jpeg", 0.8));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Could not read that image"));
-    };
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not read that image")); };
     img.src = url;
   });
 }
+
+/* ---------- Interactive cropper ----------
+   The user pans and zooms inside a square stage; only the visible
+   circle is exported, so we never upload the whole photo. */
+
+const cropper = {
+  img: null, zoom: 1, x: 0, y: 0,
+  dragging: false, lastX: 0, lastY: 0,
+  resolve: null,
+};
+
+const CROP_SIZE = 640;   // stage canvas resolution
+const OUT_SIZE = 400;    // exported avatar size
+
+function cropDraw() {
+  const canvas = $("crop-canvas");
+  const ctx = canvas.getContext("2d");
+  const img = cropper.img;
+  if (!img) return;
+  ctx.clearRect(0, 0, CROP_SIZE, CROP_SIZE);
+  ctx.fillStyle = "#2A1E10";
+  ctx.fillRect(0, 0, CROP_SIZE, CROP_SIZE);
+
+  const base = CROP_SIZE / Math.min(img.width, img.height);
+  const scale = base * cropper.zoom;
+  const w = img.width * scale;
+  const h = img.height * scale;
+
+  // keep the image covering the stage
+  const minX = CROP_SIZE - w, maxX = 0;
+  const minY = CROP_SIZE - h, maxY = 0;
+  cropper.x = Math.min(maxX, Math.max(minX, cropper.x));
+  cropper.y = Math.min(maxY, Math.max(minY, cropper.y));
+
+  ctx.drawImage(img, cropper.x, cropper.y, w, h);
+}
+
+function openCropper(file) {
+  return new Promise(async (resolve, reject) => {
+    let img;
+    try {
+      img = await loadImage(file);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    cropper.img = img;
+    cropper.zoom = 1;
+    const base = CROP_SIZE / Math.min(img.width, img.height);
+    cropper.x = (CROP_SIZE - img.width * base) / 2;
+    cropper.y = (CROP_SIZE - img.height * base) / 2;
+    cropper.resolve = resolve;
+    $("crop-zoom").value = "1";
+    $("modal-crop").hidden = false;
+    cropDraw();
+  });
+}
+
+function cropExport() {
+  const img = cropper.img;
+  const out = document.createElement("canvas");
+  out.width = OUT_SIZE;
+  out.height = OUT_SIZE;
+  const ctx = out.getContext("2d");
+
+  // the mask circle sits at 8% inset of the stage
+  const inset = CROP_SIZE * 0.08;
+  const circle = CROP_SIZE - inset * 2;
+  const base = CROP_SIZE / Math.min(img.width, img.height);
+  const scale = base * cropper.zoom;
+
+  // map stage coordinates back to source pixels
+  const sx = (inset - cropper.x) / scale;
+  const sy = (inset - cropper.y) / scale;
+  const sSize = circle / scale;
+
+  ctx.drawImage(img, sx, sy, sSize, sSize, 0, 0, OUT_SIZE, OUT_SIZE);
+  return out.toDataURL("image/jpeg", 0.82);
+}
+
+(function wireCropper() {
+  const stage = $("crop-stage");
+  if (!stage) return;
+
+  const start = (x, y) => { cropper.dragging = true; cropper.lastX = x; cropper.lastY = y; };
+  const move = (x, y) => {
+    if (!cropper.dragging) return;
+    const rect = stage.getBoundingClientRect();
+    const ratio = CROP_SIZE / rect.width;
+    cropper.x += (x - cropper.lastX) * ratio;
+    cropper.y += (y - cropper.lastY) * ratio;
+    cropper.lastX = x;
+    cropper.lastY = y;
+    cropDraw();
+  };
+  const end = () => { cropper.dragging = false; };
+
+  stage.addEventListener("pointerdown", (e) => { stage.setPointerCapture(e.pointerId); start(e.clientX, e.clientY); });
+  stage.addEventListener("pointermove", (e) => move(e.clientX, e.clientY));
+  stage.addEventListener("pointerup", end);
+  stage.addEventListener("pointercancel", end);
+
+  $("crop-zoom").addEventListener("input", (e) => {
+    const img = cropper.img;
+    if (!img) return;
+    const old = cropper.zoom;
+    const next = Number(e.target.value);
+    // zoom around the centre of the stage
+    const c = CROP_SIZE / 2;
+    const k = next / old;
+    cropper.x = c - (c - cropper.x) * k;
+    cropper.y = c - (c - cropper.y) * k;
+    cropper.zoom = next;
+    cropDraw();
+  });
+
+  $("crop-save").addEventListener("click", () => {
+    const data = cropExport();
+    $("modal-crop").hidden = true;
+    if (cropper.resolve) cropper.resolve(data);
+    cropper.resolve = null;
+  });
+})();
 
 function show(view) {
   $("view-auth").hidden = view !== "auth";
@@ -431,6 +690,8 @@ function renderDetail() {
     </div>
 
     <div class="eligibility ${elig.ok ? "ok" : "no"}">${elig.text}</div>
+
+    ${planHtml(cat)}
 
     ${spendHtml(cat)}
 
@@ -651,9 +912,10 @@ $("photo-clear-btn").addEventListener("click", () => {
 });
 $("c-photo").addEventListener("change", async () => {
   const file = $("c-photo").files[0];
+  $("c-photo").value = "";
   if (!file) return;
   try {
-    setPhotoPreview(await compressPhoto(file));
+    setPhotoPreview(await openCropper(file));
   } catch (err) {
     $("cat-error").textContent = err.message;
     $("cat-error").hidden = false;
@@ -702,7 +964,7 @@ $("detail-photo-input").addEventListener("change", async () => {
   $("detail-photo-input").value = "";
   if (!file) return;
   try {
-    const photo = await compressPhoto(file);
+    const photo = await openCropper(file);
     state.data = await rpc("cc_set_cat_photo", {
       ...creds(),
       p_cat_id: state.currentCatId,
