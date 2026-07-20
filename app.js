@@ -332,10 +332,16 @@ function buildPlan(cat) {
     cursor = addDays(cursor, interval);
   }
 
+  // A deworming 5 days before the next shot, but only if the cat has not
+  // been dewormed recently: a dose within the previous month still counts.
   const firstShot = shots[0];
   if (firstShot) {
     const pre = addDays(firstShot.date, -5);
-    if (pre >= t && !events.some((e) => e.kind === "deworm" && Math.abs(diffDays(e.date, pre)) <= 3)) {
+    const coveredByGiven = dwLast && diffDays(firstShot.date, dwLast) <= 30;
+    const coveredByPlanned = events.some(
+      (e) => e.kind === "deworm" && diffDays(firstShot.date, e.date) >= 0 && diffDays(firstShot.date, e.date) <= 30
+    );
+    if (pre >= t && !coveredByGiven && !coveredByPlanned) {
       events.push({ kind: "deworm", date: pre, title: "Deworming before the shot", note: "5 days before the vaccine" });
     }
   }
@@ -354,11 +360,8 @@ function planHtml(cat) {
   if (!plan.length) return "";
   const t = today();
   const labels = { fvrcp: "FVRCP", rabies: "Rabies", deworm: "Deworm" };
-  return `<div class="plan">
-    <div class="plan-head">
-      <h2>The road ahead for ${esc(cat.name)}</h2>
-      <p class="muted">Auto-calculated from what you have already given, with the minimum safe gap between each one.</p>
-    </div>
+  return `<details class="drop plan">
+    <summary><span>Full schedule</span><span class="drop-count">${plan.length} upcoming</span></summary>
     <ol class="plan-list">
       ${plan.map((e) => {
         const days = diffDays(e.date, t);
@@ -373,7 +376,7 @@ function planHtml(cat) {
         </li>`;
       }).join("")}
     </ol>
-  </div>`;
+  </details>`;
 }
 
 function catTracks(cat) {
@@ -689,28 +692,29 @@ function renderDetail() {
       </div>
     </div>
 
-    <div class="eligibility ${elig.ok ? "ok" : "no"}">${elig.text}</div>
+    ${nextActionHtml(cat)}
 
     ${planHtml(cat)}
-
-    ${spendHtml(cat)}
 
     <div class="tracks">
       ${tracks.map((t) => trackCard(cat, t)).join("")}
     </div>
 
-    <div class="guide">
-      <h2>Quick guide for cat parents</h2>
-      <ul>
-        <li><strong>FVRCP</strong> is the core combination vaccine. First dose at 6 to 8 weeks, boosters every 3 to 4 weeks until 16 weeks, then at 1 year, then yearly.</li>
-        <li><strong>Anti-rabies</strong> is given at 12 weeks or older, again at 1 year, then every year. It is essential in India even for indoor cats.</li>
-        <li><strong>Deworming is needed</strong> for all cats: every 2 weeks for kittens (from 2 weeks of age), monthly from 3 to 6 months, then every 3 months for life.</li>
-        <li>Deworm 3 to 7 days <strong>before the first vaccine</strong>. After that, vaccination and deworming follow their own schedules.</li>
-        <li>Only vaccinate a healthy cat. If your cat is unwell, wait and ask your vet.</li>
-        <li>Read the full <a href="guide.html">Cat Care Guide (Hinglish)</a> for danger symptoms and foods to avoid.</li>
-        <li>This is general guidance. Your vet's advice always comes first.</li>
-      </ul>
-    </div>
+    ${spendHtml(cat)}
+
+    <details class="drop">
+      <summary><span>Quick guide and eligibility</span></summary>
+      <div class="drop-body">
+        <p class="${elig.ok ? "elig-ok" : "elig-no"}">${elig.text}</p>
+        <ul class="mini-list">
+          <li><strong>FVRCP:</strong> 6 to 8 weeks, boosters every 3 to 4 weeks until 16 weeks, then yearly.</li>
+          <li><strong>Rabies:</strong> from 12 weeks, then yearly. Needed even for indoor cats.</li>
+          <li><strong>Deworming:</strong> every 2 weeks as a kitten, monthly to 6 months, then every 3 months.</li>
+          <li>Only vaccinate a healthy cat. Your vet's advice comes first.</li>
+        </ul>
+        <a class="btn btn-ghost" href="guide.html">Read the full guide</a>
+      </div>
+    </details>
 
     <div class="danger-zone">
       <button type="button" class="btn-danger-ghost" id="delete-cat-btn">Remove ${esc(cat.name)}'s profile</button>
@@ -725,6 +729,58 @@ function renderDetail() {
   );
   $("delete-cat-btn").addEventListener("click", deleteCat);
   $("change-photo-btn").addEventListener("click", () => $("detail-photo-input").click());
+}
+
+/* Suggest which product to use: whatever was used last for this cat,
+   otherwise the most common one sold in India. */
+function suggestBrand(cat, kind) {
+  const prior = recordsOf(cat, kind).filter((r) => r.brand);
+  if (prior.length) return { name: prior[prior.length - 1].brand, repeat: true };
+  return { name: BRANDS[kind][0], repeat: false };
+}
+
+const KIND_LABEL = { fvrcp: "FVRCP vaccine", rabies: "Rabies vaccine", deworm: "Deworming tablet" };
+
+function nextActionHtml(cat) {
+  const plan = buildPlan(cat);
+  const next = plan[0];
+  if (!next) {
+    return `<div class="next-card is-clear">
+      <div class="next-eyebrow">All clear</div>
+      <div class="next-title">Nothing due right now</div>
+      <div class="next-when">${esc(cat.name)} is up to date</div>
+    </div>`;
+  }
+
+  const t = today();
+  const days = diffDays(next.date, t);
+  const overdue = catTracks(cat).some((x) => x.status.level === "overdue" && x.key === next.kind);
+
+  const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+  const brand = suggestBrand(cat, next.kind);
+
+  // Something can be late yet still be scheduled ahead, because we keep a
+  // two week gap between injections. Only call it overdue when it is due now.
+  const lateNow = overdue && days <= 0;
+  const eyebrow = lateNow
+    ? "Overdue, do this now"
+    : days === 0
+      ? "Due today"
+      : overdue
+        ? "Catching up, next step"
+        : "Do this next";
+
+  return `<div class="next-card ${lateNow ? "is-overdue" : days <= 7 ? "is-soon" : "is-ok"}">
+    <div class="next-eyebrow">${eyebrow}</div>
+    <div class="next-title">${esc(next.title)}</div>
+    <div class="next-when"><strong>${when}</strong><span>${fmtDate(next.date)}</span></div>
+    <div class="next-med">
+      <span class="next-med-label">${next.kind === "deworm" ? "Tablet" : "Vaccine"}</span>
+      <span class="next-med-name">${esc(brand.name)}</span>
+      <span class="next-med-note">${brand.repeat ? "same as last time" : "commonly used in India"} · ${esc(COST[next.kind])}</span>
+    </div>
+    <button type="button" class="btn btn-primary btn-block add-record-btn" data-kind="${next.kind}">Mark as done</button>
+  </div>`;
 }
 
 function spendHtml(cat) {
@@ -748,7 +804,7 @@ function trackCard(cat, t) {
         const bits = [r.brand, r.label].filter(Boolean).join(" · ");
         return `<div class="history-item">
         <span class="history-date">${fmtDate(r.date)}</span>
-        <span class="history-label">${esc(bits)}</span>
+        <span class="history-label">${r.brand ? esc(bits) : `<em class="no-brand">${t.key === "deworm" ? "medicine" : "vaccine"} name not noted</em>${r.label ? " · " + esc(r.label) : ""}`}</span>
         ${r.cost != null ? `<span class="history-cost">₹${Number(r.cost).toLocaleString("en-IN")}</span>` : ""}
         <button type="button" class="history-del" data-record="${r.id}" aria-label="Delete this record">${TRASH_SVG}</button>
       </div>`;
@@ -756,34 +812,39 @@ function trackCard(cat, t) {
     : `<div class="history-empty">No records yet.</div>`;
 
   const btnLabel = { fvrcp: "Add vaccine record", rabies: "Add vaccine record", deworm: "Add deworming record" }[t.key];
+  const due = t.status.level === "wait"
+    ? `From ${fmtDate(t.status.due)}`
+    : fmtDate(t.status.due);
 
-  return `<div class="track">
-    <div class="track-head">
-      <div class="track-title">${esc(t.title)}</div>
+  return `<details class="track">
+    <summary class="track-sum">
+      <span class="dot ${t.status.dot}"></span>
+      <span class="track-sum-name">${esc(shortTitle(t.key))}</span>
+      <span class="track-sum-date">${esc(due)}</span>
       <span class="pill ${t.status.pillClass}">${esc(t.status.pill)}</span>
-    </div>
-    <div class="track-sub">${esc(t.sub)}</div>
-    <div class="track-next">${esc(t.status.next)}</div>
-    <div class="track-facts">
-      <div class="fact">
-        <span class="fact-label">${t.key === "deworm" ? "Common tablets in India" : "Common vaccine names in India"}</span>
-        <span class="fact-value">${t.brands.map((b) => `<span class="brand-chip">${esc(b)}</span>`).join("")}</span>
+    </summary>
+    <div class="track-body">
+      <div class="track-facts">
+        <div class="fact">
+          <span class="fact-label">${t.key === "deworm" ? "Tablets in India" : "Vaccine names in India"}</span>
+          <span class="fact-value">${t.brands.map((b) => `<span class="brand-chip">${esc(b)}</span>`).join("")}</span>
+        </div>
+        <div class="fact">
+          <span class="fact-label">Cost</span>
+          <span class="fact-value fact-cost">${esc(t.cost)}</span>
+        </div>
       </div>
-      <div class="fact">
-        <span class="fact-label">Approximate cost</span>
-        <span class="fact-value fact-cost">${esc(t.cost)}</span>
+      <p class="track-note">${esc(t.note)}</p>
+      <div class="track-history">
+        <div class="track-history-title">History</div>
+        ${historyHtml}
       </div>
+      <button type="button" class="btn btn-primary add-record-btn" data-kind="${t.key}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="icon"><path d="M12 5v14M5 12h14"/></svg>
+        ${btnLabel}
+      </button>
     </div>
-    <div class="track-note">${esc(t.note)}</div>
-    <div class="track-history">
-      <div class="track-history-title">History</div>
-      ${historyHtml}
-    </div>
-    <button type="button" class="btn btn-primary add-record-btn" data-kind="${t.key}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="icon"><path d="M12 5v14M5 12h14"/></svg>
-      ${btnLabel}
-    </button>
-  </div>`;
+  </details>`;
 }
 
 /* ================= Session ================= */
