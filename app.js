@@ -1,0 +1,643 @@
+/* CatCare - cat vaccination and deworming tracker */
+
+const SUPABASE_URL = "https://xoiksbtxoxrifkgvupqp.supabase.co";
+const SUPABASE_KEY = "sb_publishable_UwUNp74KFKUlbqQ7aY0s7Q_toy7kUiD";
+
+const state = {
+  email: null,
+  pin: null,
+  data: null,       // { user, cats }
+  currentCatId: null,
+  recordKind: null, // kind being added in the record modal
+};
+
+/* ================= API ================= */
+
+async function rpc(name, args) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(args),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = body && body.message ? body.message : "Something went wrong. Please try again.";
+    throw new Error(msg);
+  }
+  return body;
+}
+
+function creds() {
+  return { p_email: state.email, p_pin: state.pin };
+}
+
+/* ================= Date helpers ================= */
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function today() {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
+
+function parseDate(s) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function addDays(date, days) {
+  return new Date(date.getTime() + days * DAY);
+}
+
+function diffDays(a, b) {
+  return Math.round((a.getTime() - b.getTime()) / DAY);
+}
+
+function fmtDate(date) {
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function toInputDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function ageDays(dob) {
+  return diffDays(today(), dob);
+}
+
+function ageText(dob) {
+  const days = ageDays(dob);
+  if (days < 0) return "not born yet";
+  if (days < 7) return `${days} day${days === 1 ? "" : "s"} old`;
+  if (days < 112) {
+    const w = Math.floor(days / 7);
+    return `${w} week${w === 1 ? "" : "s"} old`;
+  }
+  if (days < 365) {
+    const m = Math.floor(days / 30.44);
+    return `${m} month${m === 1 ? "" : "s"} old`;
+  }
+  const y = Math.floor(days / 365.25);
+  const rem = Math.floor((days - y * 365.25) / 30.44);
+  return rem > 0 ? `${y} yr ${rem} mo old` : `${y} year${y === 1 ? "" : "s"} old`;
+}
+
+/* ================= Care schedule engine =================
+   Based on standard WSAVA guidance as followed by vets in India.
+   FVRCP: first dose at 6 to 8 weeks, boosters every 3 to 4 weeks
+   until 16 weeks of age, booster at 1 year, then yearly.
+   Rabies: first dose at 12 weeks or older, booster at 1 year, then yearly.
+   Deworming: every 2 weeks from 3 weeks of age until 12 weeks,
+   monthly until 6 months, then every 3 months for life. */
+
+const WEEK = 7;
+const FVRCP_MIN_AGE = 6 * WEEK;       // 42 days
+const FVRCP_KITTEN_CUTOFF = 16 * WEEK; // 112 days
+const RABIES_MIN_AGE = 12 * WEEK;      // 84 days
+const DEWORM_MIN_AGE = 3 * WEEK;       // 21 days
+
+function recordsOf(cat, kind) {
+  return (cat.records || [])
+    .filter((r) => r.kind === kind)
+    .map((r) => ({ ...r, date: parseDate(r.given_on) }))
+    .sort((a, b) => a.date - b.date);
+}
+
+function statusFromDue(dueDate, messages) {
+  const t = today();
+  const delta = diffDays(dueDate, t); // positive = in future
+  if (delta < -3) {
+    return { level: "overdue", pill: "Overdue", pillClass: "pill-danger", dot: "dot-danger",
+      line: `${messages.what} was due on ${fmtDate(dueDate)}`, due: dueDate,
+      next: `${messages.what} was due on ${fmtDate(dueDate)}. Please visit your vet soon.` };
+  }
+  if (delta <= 0) {
+    return { level: "due", pill: "Due now", pillClass: "pill-warn", dot: "dot-warn",
+      line: `${messages.what} is due now`, due: dueDate,
+      next: `${messages.what} is due now.` };
+  }
+  if (delta <= 14) {
+    return { level: "soon", pill: `Due in ${delta} day${delta === 1 ? "" : "s"}`, pillClass: "pill-warn", dot: "dot-warn",
+      line: `${messages.what} due on ${fmtDate(dueDate)}`, due: dueDate,
+      next: `${messages.what} is due on ${fmtDate(dueDate)} (in ${delta} day${delta === 1 ? "" : "s"}).` };
+  }
+  return { level: "ok", pill: "On track", pillClass: "pill-ok", dot: "dot-ok",
+    line: `${messages.what} due on ${fmtDate(dueDate)}`, due: dueDate,
+    next: `${messages.what} is next due on ${fmtDate(dueDate)}.` };
+}
+
+function notEligibleStatus(eligibleOn, what) {
+  return { level: "wait", pill: "Not eligible yet", pillClass: "pill-neutral", dot: "dot-neutral",
+    line: `${what} from ${fmtDate(eligibleOn)}`, due: eligibleOn,
+    next: `Too young right now. ${what} can start from ${fmtDate(eligibleOn)}.` };
+}
+
+function fvrcpStatus(cat) {
+  const dob = parseDate(cat.dob);
+  const doses = recordsOf(cat, "fvrcp");
+  const age = ageDays(dob);
+
+  if (doses.length === 0) {
+    if (age < FVRCP_MIN_AGE) return notEligibleStatus(addDays(dob, FVRCP_MIN_AGE), "First FVRCP dose");
+    return statusFromDue(addDays(dob, 8 * WEEK), { what: "First FVRCP dose" });
+  }
+
+  const last = doses[doses.length - 1];
+  const ageAtLast = diffDays(last.date, dob);
+
+  if (ageAtLast < FVRCP_KITTEN_CUTOFF) {
+    // kitten series: booster every 3 to 4 weeks until 16 weeks of age
+    return statusFromDue(addDays(last.date, 21), { what: "FVRCP kitten booster" });
+  }
+  // adult: yearly booster
+  return statusFromDue(addDays(last.date, 365), { what: "FVRCP yearly booster" });
+}
+
+function rabiesStatus(cat) {
+  const dob = parseDate(cat.dob);
+  const doses = recordsOf(cat, "rabies");
+  const age = ageDays(dob);
+
+  if (doses.length === 0) {
+    if (age < RABIES_MIN_AGE) return notEligibleStatus(addDays(dob, RABIES_MIN_AGE), "First rabies shot");
+    return statusFromDue(addDays(dob, RABIES_MIN_AGE), { what: "First rabies shot" });
+  }
+  const last = doses[doses.length - 1];
+  return statusFromDue(addDays(last.date, 365), { what: "Rabies yearly booster" });
+}
+
+function dewormStatus(cat) {
+  const dob = parseDate(cat.dob);
+  const doses = recordsOf(cat, "deworm");
+  const age = ageDays(dob);
+
+  let interval;
+  if (age < 12 * WEEK) interval = 14;
+  else if (age < 180) interval = 30;
+  else interval = 90;
+
+  if (doses.length === 0) {
+    if (age < DEWORM_MIN_AGE) return notEligibleStatus(addDays(dob, DEWORM_MIN_AGE), "First deworming");
+    return statusFromDue(addDays(dob, DEWORM_MIN_AGE), { what: "First deworming" });
+  }
+  const last = doses[doses.length - 1];
+  return statusFromDue(addDays(last.date, interval), { what: "Deworming" });
+}
+
+function catTracks(cat) {
+  const dob = parseDate(cat.dob);
+  const age = ageDays(dob);
+  const dewormInterval = age < 12 * WEEK ? "every 2 weeks" : age < 180 ? "every month" : "every 3 months";
+  return [
+    {
+      key: "fvrcp",
+      title: "FVRCP vaccine (core)",
+      sub: "Protects against panleukopenia, herpesvirus and calicivirus. Every cat needs this.",
+      note: "Schedule: first dose at 6 to 8 weeks, then a booster every 3 to 4 weeks until 16 weeks of age, one booster at 1 year, then a yearly booster.",
+      status: fvrcpStatus(cat),
+    },
+    {
+      key: "rabies",
+      title: "Anti-rabies vaccine (core)",
+      sub: "Required in India for every cat, including indoor cats.",
+      note: "Schedule: first shot at 12 weeks or older, a booster at 1 year, then a yearly booster.",
+      status: rabiesStatus(cat),
+    },
+    {
+      key: "deworm",
+      title: "Deworming",
+      sub: "Yes, deworming is needed. It clears intestinal worms and should be done before vaccination.",
+      note: `Schedule at this age: ${dewormInterval}. Kittens: every 2 weeks from 3 weeks of age until 12 weeks, then monthly until 6 months, then every 3 months for life. Tip: deworm 5 to 7 days before a vaccine shot.`,
+      status: dewormStatus(cat),
+    },
+  ];
+}
+
+function vaccinationEligibility(cat) {
+  const dob = parseDate(cat.dob);
+  const age = ageDays(dob);
+  if (age < FVRCP_MIN_AGE) {
+    return { ok: false,
+      text: `<strong>${esc(cat.name)} is not eligible for vaccination yet.</strong> Vaccines start at 6 weeks of age, so the first dose can be given from ${fmtDate(addDays(dob, FVRCP_MIN_AGE))}. Deworming can start from 3 weeks.` };
+  }
+  return { ok: true,
+    text: `<strong>${esc(cat.name)} is eligible for vaccination.</strong> Make sure ${cat.gender === "Female" ? "she" : cat.gender === "Male" ? "he" : "your cat"} is healthy and was dewormed 5 to 7 days before the shot.` };
+}
+
+/* ================= Rendering ================= */
+
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+const CAT_SVG = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 5.5 7 8a7 7 0 0 1 10 0l2.5-2.5c.3-.3.5-.1.5.2V11a8 8 0 1 1-16 0V5.7c0-.3.2-.5.5-.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="9.5" cy="12" r="1" fill="currentColor"/><circle cx="14.5" cy="12" r="1" fill="currentColor"/><path d="M12 15v.5M10.5 17c.5.5 1 .7 1.5.7s1-.2 1.5-.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+
+const TRASH_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>`;
+
+function show(view) {
+  $("view-auth").hidden = view !== "auth";
+  $("view-app").hidden = view === "auth";
+  $("view-dashboard").hidden = view !== "dashboard";
+  $("view-detail").hidden = view !== "detail";
+  window.scrollTo(0, 0);
+}
+
+function renderDashboard() {
+  const { user, cats } = state.data;
+  $("user-email").textContent = user.email;
+  $("hello-title").textContent = user.parent_name ? `Hello, ${user.parent_name}` : "Hello";
+  $("hello-sub").textContent =
+    cats.length === 0
+      ? "Add your first cat to get a personalised vaccination and deworming plan."
+      : `You are looking after ${cats.length} cat${cats.length === 1 ? "" : "s"}.`;
+
+  // reminders across all cats
+  const items = [];
+  for (const cat of cats) {
+    for (const t of catTracks(cat)) {
+      if (["overdue", "due", "soon"].includes(t.status.level)) {
+        items.push({ cat, track: t });
+      }
+    }
+  }
+  items.sort((a, b) => a.track.status.due - b.track.status.due);
+
+  $("reminders-section").hidden = items.length === 0;
+  $("reminders-list").innerHTML = items
+    .map(({ cat, track }) => {
+      const s = track.status;
+      return `<button type="button" class="reminder is-${s.level} cat-card-open" data-cat="${cat.id}" style="width:100%;text-align:left;font:inherit;cursor:pointer;">
+        <span class="dot ${s.dot}"></span>
+        <span class="reminder-text"><strong>${esc(cat.name)}</strong>: ${esc(s.line)}</span>
+        <span class="reminder-when">${esc(s.pill)}</span>
+      </button>`;
+    })
+    .join("");
+
+  // cat cards
+  if (cats.length === 0) {
+    $("cats-grid").innerHTML = `<div class="empty-state">
+      <p class="big">No cats yet</p>
+      <p>Tap "Add a cat" and enter the name and date of birth to begin.</p>
+    </div>`;
+  } else {
+    $("cats-grid").innerHTML = cats
+      .map((cat) => {
+        const lines = catTracks(cat)
+          .map((t) => `<div class="status-line"><span class="dot ${t.status.dot}"></span>${esc(shortTitle(t.key))}: ${esc(t.status.pill)}</div>`)
+          .join("");
+        return `<button type="button" class="cat-card cat-card-open" data-cat="${cat.id}">
+          <div class="cat-card-head">
+            <div class="cat-avatar">${CAT_SVG}</div>
+            <div>
+              <div class="cat-card-name">${esc(cat.name)}</div>
+              <div class="cat-card-age">${esc(ageText(parseDate(cat.dob)))}${cat.breed ? " · " + esc(cat.breed) : ""}</div>
+            </div>
+          </div>
+          <div class="cat-card-status">${lines}</div>
+        </button>`;
+      })
+      .join("");
+  }
+
+  document.querySelectorAll(".cat-card-open").forEach((el) =>
+    el.addEventListener("click", () => openDetail(el.dataset.cat))
+  );
+}
+
+function shortTitle(key) {
+  return { fvrcp: "FVRCP", rabies: "Rabies", deworm: "Deworming" }[key];
+}
+
+function openDetail(catId) {
+  state.currentCatId = catId;
+  renderDetail();
+  show("detail");
+}
+
+function renderDetail() {
+  const cat = state.data.cats.find((c) => c.id === state.currentCatId);
+  if (!cat) { show("dashboard"); renderDashboard(); return; }
+
+  const dob = parseDate(cat.dob);
+  const elig = vaccinationEligibility(cat);
+  const tracks = catTracks(cat);
+
+  const meta = [ageText(dob), `born ${fmtDate(dob)}`, cat.gender, cat.breed]
+    .filter(Boolean)
+    .join(" · ");
+
+  $("detail-content").innerHTML = `
+    <div class="detail-head">
+      <div class="cat-avatar">${CAT_SVG}</div>
+      <div class="detail-title">
+        <h1>${esc(cat.name)}</h1>
+        <div class="detail-meta">${esc(meta)}</div>
+      </div>
+    </div>
+
+    <div class="eligibility ${elig.ok ? "ok" : "no"}">${elig.text}</div>
+
+    <div class="tracks">
+      ${tracks.map((t) => trackCard(cat, t)).join("")}
+    </div>
+
+    <div class="guide">
+      <h2>Quick guide for cat parents</h2>
+      <ul>
+        <li><strong>FVRCP</strong> is the core combination vaccine. First dose at 6 to 8 weeks, boosters every 3 to 4 weeks until 16 weeks, then at 1 year, then yearly.</li>
+        <li><strong>Anti-rabies</strong> is given at 12 weeks or older, again at 1 year, then every year. It is essential in India even for indoor cats.</li>
+        <li><strong>Deworming is needed</strong> for all cats: every 2 weeks for kittens (from 3 weeks of age), monthly from 3 to 6 months, then every 3 months for life.</li>
+        <li>Deworm 5 to 7 days <strong>before</strong> any vaccine so the shot works at its best.</li>
+        <li>Only vaccinate a healthy cat. If your cat is unwell, wait and ask your vet.</li>
+        <li>This is general guidance. Your vet's advice always comes first.</li>
+      </ul>
+    </div>
+
+    <div class="danger-zone">
+      <button type="button" class="btn-danger-ghost" id="delete-cat-btn">Remove ${esc(cat.name)}'s profile</button>
+    </div>
+  `;
+
+  document.querySelectorAll(".add-record-btn").forEach((el) =>
+    el.addEventListener("click", () => openRecordModal(el.dataset.kind))
+  );
+  document.querySelectorAll(".history-del").forEach((el) =>
+    el.addEventListener("click", () => deleteRecord(el.dataset.record))
+  );
+  $("delete-cat-btn").addEventListener("click", deleteCat);
+}
+
+function trackCard(cat, t) {
+  const history = recordsOf(cat, t.key).reverse();
+  const historyHtml = history.length
+    ? history.map((r) => `<div class="history-item">
+        <span class="history-date">${fmtDate(r.date)}</span>
+        <span class="history-label">${esc(r.label || "")}</span>
+        <button type="button" class="history-del" data-record="${r.id}" aria-label="Delete this record">${TRASH_SVG}</button>
+      </div>`).join("")
+    : `<div class="history-empty">No records yet.</div>`;
+
+  const btnLabel = { fvrcp: "Add vaccine record", rabies: "Add vaccine record", deworm: "Add deworming record" }[t.key];
+
+  return `<div class="track">
+    <div class="track-head">
+      <div class="track-title">${esc(t.title)}</div>
+      <span class="pill ${t.status.pillClass}">${esc(t.status.pill)}</span>
+    </div>
+    <div class="track-sub">${esc(t.sub)}</div>
+    <div class="track-next">${esc(t.status.next)}</div>
+    <div class="track-note">${esc(t.note)}</div>
+    <div class="track-history">
+      <div class="track-history-title">History</div>
+      ${historyHtml}
+    </div>
+    <button type="button" class="btn btn-primary add-record-btn" data-kind="${t.key}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="icon"><path d="M12 5v14M5 12h14"/></svg>
+      ${btnLabel}
+    </button>
+  </div>`;
+}
+
+/* ================= Session ================= */
+
+function saveSession() {
+  localStorage.setItem("catcare_session", JSON.stringify({ email: state.email, pin: state.pin }));
+}
+
+function clearSession() {
+  localStorage.removeItem("catcare_session");
+}
+
+async function tryRestoreSession() {
+  const raw = localStorage.getItem("catcare_session");
+  if (!raw) return false;
+  try {
+    const { email, pin } = JSON.parse(raw);
+    const data = await rpc("cc_login", { p_email: email, p_pin: pin });
+    state.email = email;
+    state.pin = pin;
+    state.data = data;
+    return true;
+  } catch {
+    clearSession();
+    return false;
+  }
+}
+
+/* ================= Auth UI ================= */
+
+let authMode = "login";
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const isLogin = mode === "login";
+  $("auth-title").textContent = isLogin ? "Welcome back" : "Create your account";
+  $("auth-sub").textContent = isLogin
+    ? "Log in with your email and PIN to see your cats."
+    : "Set an email and a PIN. You will use these to log in.";
+  $("signup-fields").hidden = isLogin;
+  $("auth-submit").textContent = isLogin ? "Log in" : "Create account";
+  $("auth-switch-text").textContent = isLogin ? "New here?" : "Already have an account?";
+  $("auth-switch-btn").textContent = isLogin ? "Create an account" : "Log in";
+  $("auth-error").hidden = true;
+}
+
+$("auth-switch-btn").addEventListener("click", () =>
+  setAuthMode(authMode === "login" ? "signup" : "login")
+);
+
+$("auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("auth-submit");
+  const errEl = $("auth-error");
+  errEl.hidden = true;
+
+  const email = $("f-email").value.trim();
+  const pin = $("f-pin").value.trim();
+  if (!email || !pin) {
+    errEl.textContent = "Please enter your email and PIN.";
+    errEl.hidden = false;
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = authMode === "login" ? "Logging in..." : "Creating account...";
+  try {
+    const data =
+      authMode === "login"
+        ? await rpc("cc_login", { p_email: email, p_pin: pin })
+        : await rpc("cc_signup", {
+            p_email: email,
+            p_pin: pin,
+            p_phone: $("f-phone").value.trim() || null,
+            p_parent_name: $("f-parent").value.trim() || null,
+            p_location: $("f-location").value.trim() || null,
+          });
+    state.email = email.toLowerCase();
+    state.pin = pin;
+    state.data = data;
+    saveSession();
+    renderDashboard();
+    show("dashboard");
+    $("auth-form").reset();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = authMode === "login" ? "Log in" : "Create account";
+  }
+});
+
+$("logout-btn").addEventListener("click", () => {
+  clearSession();
+  state.email = state.pin = state.data = null;
+  setAuthMode("login");
+  show("auth");
+});
+
+$("home-btn").addEventListener("click", () => { renderDashboard(); show("dashboard"); });
+$("back-btn").addEventListener("click", () => { renderDashboard(); show("dashboard"); });
+
+/* ================= Cat modal ================= */
+
+$("add-cat-btn").addEventListener("click", () => {
+  $("cat-form").reset();
+  $("cat-error").hidden = true;
+  $("c-dob").max = toInputDate(today());
+  $("modal-cat").hidden = false;
+  $("c-name").focus();
+});
+
+$("cat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("cat-submit");
+  const errEl = $("cat-error");
+  errEl.hidden = true;
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+  try {
+    state.data = await rpc("cc_add_cat", {
+      ...creds(),
+      p_name: $("c-name").value.trim(),
+      p_dob: $("c-dob").value,
+      p_gender: $("c-gender").value || null,
+      p_breed: $("c-breed").value.trim() || null,
+    });
+    $("modal-cat").hidden = true;
+    renderDashboard();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Save cat";
+  }
+});
+
+async function deleteCat() {
+  const cat = state.data.cats.find((c) => c.id === state.currentCatId);
+  if (!cat) return;
+  if (!confirm(`Remove ${cat.name}'s profile and all records? This cannot be undone.`)) return;
+  try {
+    state.data = await rpc("cc_delete_cat", { ...creds(), p_cat_id: cat.id });
+    renderDashboard();
+    show("dashboard");
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+/* ================= Record modal ================= */
+
+function openRecordModal(kind) {
+  state.recordKind = kind;
+  const cat = state.data.cats.find((c) => c.id === state.currentCatId);
+  const titles = {
+    fvrcp: "Add FVRCP vaccine record",
+    rabies: "Add rabies vaccine record",
+    deworm: "Add deworming record",
+  };
+  $("modal-record-title").textContent = titles[kind];
+  $("modal-record-sub").textContent = `For ${cat.name}. Enter the date it was given at the clinic.`;
+  $("record-form").reset();
+  $("record-error").hidden = true;
+  $("r-date").value = toInputDate(today());
+  $("r-date").max = toInputDate(today());
+  $("modal-record").hidden = false;
+}
+
+$("record-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("record-submit");
+  const errEl = $("record-error");
+  errEl.hidden = true;
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+  try {
+    state.data = await rpc("cc_add_record", {
+      ...creds(),
+      p_cat_id: state.currentCatId,
+      p_kind: state.recordKind,
+      p_given_on: $("r-date").value,
+      p_label: $("r-label").value.trim() || null,
+    });
+    $("modal-record").hidden = true;
+    renderDetail();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Save record";
+  }
+});
+
+async function deleteRecord(recordId) {
+  if (!confirm("Delete this record?")) return;
+  try {
+    state.data = await rpc("cc_delete_record", { ...creds(), p_record_id: recordId });
+    renderDetail();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+/* modal close behaviour */
+document.querySelectorAll(".modal-overlay").forEach((overlay) => {
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) overlay.hidden = true;
+  });
+});
+document.querySelectorAll("[data-close]").forEach((btn) =>
+  btn.addEventListener("click", () => (btn.closest(".modal-overlay").hidden = true))
+);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape")
+    document.querySelectorAll(".modal-overlay").forEach((o) => (o.hidden = true));
+});
+
+/* ================= Boot ================= */
+
+(async function boot() {
+  const restored = await tryRestoreSession();
+  if (restored) {
+    renderDashboard();
+    show("dashboard");
+  } else {
+    setAuthMode("login");
+    show("auth");
+  }
+})();

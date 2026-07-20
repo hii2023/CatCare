@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CatCare - Vaccination and Deworming Tracker for Your Cats</title>
+  <meta name="description" content="Create a profile for each of your cats and know exactly which vaccination or deworming is due, and when." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ============ AUTH VIEW ============ -->
+  <main id="view-auth" class="auth-wrap" hidden>
+    <div class="auth-card">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 13.5c-2.9 0-5.5 2-5.5 4.4 0 1.5 1.2 2.6 2.8 2.6 1 0 1.8-.4 2.7-.4s1.7.4 2.7.4c1.6 0 2.8-1.1 2.8-2.6 0-2.4-2.6-4.4-5.5-4.4Z" fill="currentColor"/>
+          <ellipse cx="5.2" cy="10.4" rx="1.9" ry="2.4" fill="currentColor"/>
+          <ellipse cx="18.8" cy="10.4" rx="1.9" ry="2.4" fill="currentColor"/>
+          <ellipse cx="9" cy="6.8" rx="2" ry="2.6" fill="currentColor"/>
+          <ellipse cx="15" cy="6.8" rx="2" ry="2.6" fill="currentColor"/>
+        </svg>
+        <span class="brand-name">CatCare</span>
+      </div>
+      <h1 id="auth-title">Welcome back</h1>
+      <p class="auth-sub" id="auth-sub">Log in with your email and PIN to see your cats.</p>
+
+      <form id="auth-form" novalidate>
+        <div class="field">
+          <label for="f-email">Email address</label>
+          <input type="email" id="f-email" autocomplete="email" placeholder="you@example.com" required />
+        </div>
+
+        <div class="field">
+          <label for="f-pin">PIN (4 to 6 digits)</label>
+          <input type="password" id="f-pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="****" required />
+        </div>
+
+        <div id="signup-fields" hidden>
+          <div class="field">
+            <label for="f-parent">Your name <span class="opt">optional</span></label>
+            <input type="text" id="f-parent" autocomplete="name" placeholder="Cat parent's name" />
+          </div>
+          <div class="field">
+            <label for="f-phone">Phone number <span class="opt">optional</span></label>
+            <input type="tel" id="f-phone" autocomplete="tel" inputmode="tel" placeholder="98765 43210" />
+          </div>
+          <div class="field">
+            <label for="f-location">Location <span class="opt">optional</span></label>
+            <input type="text" id="f-location" placeholder="City or area" />
+          </div>
+        </div>
+
+        <p class="form-error" id="auth-error" role="alert" hidden></p>
+
+        <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Log in</button>
+      </form>
+
+      <p class="auth-switch">
+        <span id="auth-switch-text">New here?</span>
+        <button type="button" class="link" id="auth-switch-btn">Create an account</button>
+      </p>
+    </div>
+    <p class="auth-foot">Track vaccinations and deworming for every cat in your home.</p>
+  </main>
+
+  <!-- ============ APP SHELL ============ -->
+  <div id="view-app" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand brand-btn" id="home-btn" aria-label="Go to dashboard">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 13.5c-2.9 0-5.5 2-5.5 4.4 0 1.5 1.2 2.6 2.8 2.6 1 0 1.8-.4 2.7-.4s1.7.4 2.7.4c1.6 0 2.8-1.1 2.8-2.6 0-2.4-2.6-4.4-5.5-4.4Z" fill="currentColor"/>
+            <ellipse cx="5.2" cy="10.4" rx="1.9" ry="2.4" fill="currentColor"/>
+            <ellipse cx="18.8" cy="10.4" rx="1.9" ry="2.4" fill="currentColor"/>
+            <ellipse cx="9" cy="6.8" rx="2" ry="2.6" fill="currentColor"/>
+            <ellipse cx="15" cy="6.8" rx="2" ry="2.6" fill="currentColor"/>
+          </svg>
+          <span class="brand-name">CatCare</span>
+        </button>
+        <div class="topbar-right">
+          <span class="user-email" id="user-email"></span>
+          <button type="button" class="btn btn-ghost" id="logout-btn">Log out</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Dashboard -->
+    <main id="view-dashboard" class="page" hidden>
+      <section class="hello">
+        <h1 id="hello-title">Hello</h1>
+        <p class="muted" id="hello-sub"></p>
+      </section>
+
+      <section id="reminders-section" hidden>
+        <h2 class="section-title">Needs attention</h2>
+        <div id="reminders-list" class="reminders"></div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2 class="section-title">Your cats</h2>
+          <button type="button" class="btn btn-primary" id="add-cat-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="icon"><path d="M12 5v14M5 12h14"/></svg>
+            Add a cat
+          </button>
+        </div>
+        <div id="cats-grid" class="cats-grid"></div>
+      </section>
+    </main>
+
+    <!-- Cat detail -->
+    <main id="view-detail" class="page" hidden>
+      <button type="button" class="back-link" id="back-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="icon"><path d="M15 18l-6-6 6-6"/></svg>
+        All cats
+      </button>
+      <div id="detail-content"></div>
+    </main>
+  </div>
+
+  <!-- ============ MODALS ============ -->
+  <div class="modal-overlay" id="modal-cat" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-cat-title">
+      <h2 id="modal-cat-title">Add a cat</h2>
+      <form id="cat-form" novalidate>
+        <div class="field">
+          <label for="c-name">Cat's name</label>
+          <input type="text" id="c-name" required placeholder="e.g. Simba" />
+        </div>
+        <div class="field">
+          <label for="c-dob">Date of birth</label>
+          <input type="date" id="c-dob" required />
+          <p class="hint">An estimate is fine. The schedule is calculated from this date.</p>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="c-gender">Gender <span class="opt">optional</span></label>
+            <select id="c-gender">
+              <option value="">Select</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="c-breed">Breed <span class="opt">optional</span></label>
+            <input type="text" id="c-breed" placeholder="e.g. Indie" />
+          </div>
+        </div>
+        <p class="form-error" id="cat-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="cat-submit">Save cat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-record" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-record-title">
+      <h2 id="modal-record-title">Add record</h2>
+      <p class="muted" id="modal-record-sub"></p>
+      <form id="record-form" novalidate>
+        <div class="field">
+          <label for="r-date">Date given</label>
+          <input type="date" id="r-date" required />
+        </div>
+        <div class="field">
+          <label for="r-label">Note <span class="opt">optional</span></label>
+          <input type="text" id="r-label" placeholder="Vaccine brand, clinic, vet's name" />
+        </div>
+        <p class="form-error" id="record-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="record-submit">Save record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
