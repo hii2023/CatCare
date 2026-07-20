@@ -369,6 +369,87 @@ input, select { font: inherit; }
 .modal form { margin-top: 16px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
+/* ---------- Guide page ---------- */
+.gpage { max-width: 760px; margin: 0 auto; padding: 36px 20px 72px; }
+
+.ghero { margin-bottom: 28px; }
+.ghero h1 { font-size: 1.9rem; line-height: 1.25; margin-bottom: 10px; }
+.glead { font-size: 1.08rem; font-weight: 600; color: var(--primary-dark); margin-bottom: 12px; }
+.ghero p:not(.glead) { color: var(--muted); }
+
+.gcard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+  margin-bottom: 18px;
+}
+.gcard h2 { margin-bottom: 10px; font-size: 1.2rem; }
+.gcard h3 { font-size: 1rem; font-weight: 600; margin: 16px 0 6px; }
+.gcard p { margin-bottom: 10px; }
+.gcard p:last-child { margin-bottom: 0; }
+
+.gcallout {
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.galert { border-left: 4px solid var(--danger); }
+
+.glist { list-style: none; margin: 6px 0 12px; display: flex; flex-direction: column; gap: 7px; }
+.glist li { padding-left: 28px; position: relative; }
+.glist li::before {
+  position: absolute; left: 0; top: 0;
+  font-weight: 700; width: 20px; text-align: center;
+}
+.glist.check li::before { content: "\2713"; color: var(--ok); }
+.glist.cross li::before { content: "\00d7"; color: var(--danger); font-size: 1.1em; }
+.glist.danger li::before { content: "\2022"; color: var(--danger); font-size: 1.2em; }
+
+.table-wrap { overflow-x: auto; }
+.gtable { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.gtable th, .gtable td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.gtable th { background: var(--bg); font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.gtable tbody tr:last-child td { border-bottom: none; }
+.gtable td:first-child { font-weight: 600; white-space: nowrap; }
+
+.gfinal {
+  background: var(--primary-soft);
+  border-radius: var(--radius);
+  padding: 28px 24px;
+  text-align: center;
+  margin-top: 10px;
+}
+.gfinal h2 { margin-bottom: 10px; }
+.gfinal p { margin-bottom: 12px; }
+.gfinal .btn { margin: 8px 0 14px; }
+.gdisclaimer { font-size: 0.85rem; color: var(--muted); margin-bottom: 0; }
+
+.topbar .btn-primary { text-decoration: none; }
+
+/* guide links inside the app */
+.guide-cta {
+  display: block;
+  margin-top: 32px;
+  background: var(--primary-soft);
+  border-radius: var(--radius);
+  padding: 18px 22px;
+  text-decoration: none;
+  color: var(--ink);
+  transition: box-shadow 0.2s;
+}
+.guide-cta:hover { box-shadow: 0 4px 20px rgba(15, 118, 110, 0.18); }
+.guide-cta strong { color: var(--primary-dark); }
+.guide-cta span { display: block; color: var(--muted); font-size: 0.92rem; margin-top: 2px; }
+
+.auth-guide-link { margin-top: 10px; text-align: center; font-size: 0.92rem; }
+.auth-guide-link a { color: var(--primary); font-weight: 600; text-underline-offset: 3px; }
+.auth-guide-link a:hover { color: var(--primary-dark); }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 520px) {
   .auth-card { padding: 28px 20px; }

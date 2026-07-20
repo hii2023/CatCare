@@ -94,14 +94,14 @@ function ageText(dob) {
    FVRCP: first dose at 6 to 8 weeks, boosters every 3 to 4 weeks
    until 16 weeks of age, booster at 1 year, then yearly.
    Rabies: first dose at 12 weeks or older, booster at 1 year, then yearly.
-   Deworming: every 2 weeks from 3 weeks of age until 12 weeks,
+   Deworming: every 2 weeks from 2 weeks of age until 12 weeks,
    monthly until 6 months, then every 3 months for life. */
 
 const WEEK = 7;
 const FVRCP_MIN_AGE = 6 * WEEK;       // 42 days
 const FVRCP_KITTEN_CUTOFF = 16 * WEEK; // 112 days
 const RABIES_MIN_AGE = 12 * WEEK;      // 84 days
-const DEWORM_MIN_AGE = 3 * WEEK;       // 21 days
+const DEWORM_MIN_AGE = 2 * WEEK;       // 14 days
 
 function recordsOf(cat, kind) {
   return (cat.records || [])
@@ -213,8 +213,8 @@ function catTracks(cat) {
     {
       key: "deworm",
       title: "Deworming",
-      sub: "Yes, deworming is needed. It clears intestinal worms and should be done before vaccination.",
-      note: `Schedule at this age: ${dewormInterval}. Kittens: every 2 weeks from 3 weeks of age until 12 weeks, then monthly until 6 months, then every 3 months for life. Tip: deworm 5 to 7 days before a vaccine shot.`,
+      sub: "Yes, deworming is needed. It clears intestinal worms, which are very common in kittens.",
+      note: `Schedule at this age: ${dewormInterval}. Kittens: every 2 weeks from 2 weeks of age until 12 weeks, then monthly until 6 months, then every 3 months for life. Tip: deworm 3 to 7 days before the first vaccine shot; after that, both follow their own schedules.`,
       status: dewormStatus(cat),
     },
   ];
@@ -225,10 +225,10 @@ function vaccinationEligibility(cat) {
   const age = ageDays(dob);
   if (age < FVRCP_MIN_AGE) {
     return { ok: false,
-      text: `<strong>${esc(cat.name)} is not eligible for vaccination yet.</strong> Vaccines start at 6 weeks of age, so the first dose can be given from ${fmtDate(addDays(dob, FVRCP_MIN_AGE))}. Deworming can start from 3 weeks.` };
+      text: `<strong>${esc(cat.name)} is not eligible for vaccination yet.</strong> Vaccines start at 6 weeks of age, so the first dose can be given from ${fmtDate(addDays(dob, FVRCP_MIN_AGE))}. Deworming can start from 2 weeks.` };
   }
   return { ok: true,
-    text: `<strong>${esc(cat.name)} is eligible for vaccination.</strong> Make sure ${cat.gender === "Female" ? "she" : cat.gender === "Male" ? "he" : "your cat"} is healthy and was dewormed 5 to 7 days before the shot.` };
+    text: `<strong>${esc(cat.name)} is eligible for vaccination.</strong> Make sure ${cat.gender === "Female" ? "she" : cat.gender === "Male" ? "he" : "your cat"} is healthy on vaccination day. Before the first vaccine, deworm 3 to 7 days earlier.` };
 }
 
 /* ================= Rendering ================= */
@@ -358,9 +358,10 @@ function renderDetail() {
       <ul>
         <li><strong>FVRCP</strong> is the core combination vaccine. First dose at 6 to 8 weeks, boosters every 3 to 4 weeks until 16 weeks, then at 1 year, then yearly.</li>
         <li><strong>Anti-rabies</strong> is given at 12 weeks or older, again at 1 year, then every year. It is essential in India even for indoor cats.</li>
-        <li><strong>Deworming is needed</strong> for all cats: every 2 weeks for kittens (from 3 weeks of age), monthly from 3 to 6 months, then every 3 months for life.</li>
-        <li>Deworm 5 to 7 days <strong>before</strong> any vaccine so the shot works at its best.</li>
+        <li><strong>Deworming is needed</strong> for all cats: every 2 weeks for kittens (from 2 weeks of age), monthly from 3 to 6 months, then every 3 months for life.</li>
+        <li>Deworm 3 to 7 days <strong>before the first vaccine</strong>. After that, vaccination and deworming follow their own schedules.</li>
         <li>Only vaccinate a healthy cat. If your cat is unwell, wait and ask your vet.</li>
+        <li>Read the full <a href="guide.html">Cat Care Guide (Hinglish)</a> for danger symptoms and foods to avoid.</li>
         <li>This is general guidance. Your vet's advice always comes first.</li>
       </ul>
     </div>
