@@ -281,6 +281,50 @@ function buildPlan(cat) {
     .slice(0, 7);
 }
 
+/* The medically correct order within any single visit: clear worms first,
+   then the core FVRCP vaccine, then rabies. */
+const KIND_ORDER = { deworm: 0, fvrcp: 1, rabies: 2 };
+const KIND_SHORT = { fvrcp: "FVRCP", rabies: "Rabies", deworm: "Deworming" };
+
+/* ================= Household plan =================
+   Merges every cat's upcoming care and clusters events that fall within a
+   few days of each other into a single vet visit, so cats due around the
+   same time can be taken together. Within a visit the steps are ordered
+   deworming -> FVRCP -> rabies. */
+const VISIT_WINDOW = 3;
+
+function buildHousehold(cats) {
+  const evs = [];
+  for (const cat of cats) {
+    for (const e of buildPlan(cat)) {
+      evs.push({ cat, kind: e.kind, date: e.date, title: e.title, late: e.late });
+    }
+  }
+  evs.sort((a, b) => a.date - b.date || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+
+  const visits = [];
+  for (const e of evs) {
+    const g = visits[visits.length - 1];
+    if (g && diffDays(e.date, g.start) <= VISIT_WINDOW) {
+      g.items.push(e);
+      if (e.date > g.end) g.end = e.date;
+    } else {
+      visits.push({ start: e.date, end: e.date, items: [e] });
+    }
+  }
+
+  // sort each visit's items and tag whether it needs more than one cat
+  for (const v of visits) {
+    v.items.sort((a, b) =>
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      a.cat.name.localeCompare(b.cat.name)
+    );
+    v.catCount = new Set(v.items.map((i) => i.cat.id)).size;
+    v.late = v.items.some((i) => i.late && diffDays(i.date, today()) <= 0);
+  }
+  return visits;
+}
+
 /* Per-track status, always derived from the forward plan so the date shown
    is today or later. `late` marks it as behind schedule. */
 function trackStatus(cat, kind, plan) {
@@ -584,8 +628,15 @@ function renderDashboard() {
   items.sort((a, b) => a.track.status.due - b.track.status.due);
 
   $("family-btn").hidden = cats.length < 2;
-  $("reminders-section").hidden = items.length === 0;
-  $("reminders-list").innerHTML = items
+
+  // With more than one cat, show the merged household calendar and hide the
+  // per-cat reminder list (the calendar covers the same items, grouped).
+  const useHousehold = cats.length >= 2;
+  $("household-section").hidden = !useHousehold;
+  if (useHousehold) renderHousehold(cats);
+
+  $("reminders-section").hidden = useHousehold || items.length === 0;
+  $("reminders-list").innerHTML = useHousehold ? "" : items
     .map(({ cat, track }) => {
       const s = track.status;
       return `<button type="button" class="reminder is-${s.level} cat-card-open" data-cat="${cat.id}" style="width:100%;text-align:left;font:inherit;cursor:pointer;">
@@ -631,6 +682,66 @@ function renderDashboard() {
 
 function shortTitle(key) {
   return { fvrcp: "FVRCP", rabies: "Rabies", deworm: "Deworming" }[key];
+}
+
+function visitDateLabel(v) {
+  if (diffDays(v.end, v.start) === 0) return fmtDate(v.start);
+  // same month? "3 to 5 Aug" : full both
+  const sameMonth = v.start.getMonth() === v.end.getMonth() && v.start.getFullYear() === v.end.getFullYear();
+  return sameMonth
+    ? `${v.start.getDate()} to ${fmtDate(v.end)}`
+    : `${fmtDate(v.start)} to ${fmtDate(v.end)}`;
+}
+
+function renderHousehold(cats) {
+  const visits = buildHousehold(cats).slice(0, 5);
+  if (!visits.length) {
+    $("household-list").innerHTML = `<div class="visit-clear">Everyone is up to date. Nothing to book right now.</div>`;
+    return;
+  }
+  const t = today();
+  $("household-list").innerHTML = visits
+    .map((v) => {
+      const days = diffDays(v.start, t);
+      const when = days <= 0 ? "Now" : days === 1 ? "Tomorrow" : `In ${days} days`;
+      // group items by cat, preserving deworm -> fvrcp -> rabies order
+      const byCat = [];
+      for (const it of v.items) {
+        let row = byCat.find((r) => r.cat.id === it.cat.id);
+        if (!row) { row = { cat: it.cat, kinds: [] }; byCat.push(row); }
+        row.kinds.push(it.kind);
+      }
+      const rows = byCat
+        .map((r) => {
+          const av = r.cat.photo
+            ? `<span class="rel-avatar"><img src="${r.cat.photo}" alt="" /></span>`
+            : `<span class="rel-avatar">${CAT_SVG}</span>`;
+          const chips = r.kinds
+            .map((k) => `<span class="visit-chip visit-${k}">${KIND_SHORT[k]}</span>`)
+            .join("");
+          return `<button type="button" class="visit-cat cat-card-open" data-cat="${r.cat.id}">
+            ${av}
+            <span class="visit-cat-name">${esc(r.cat.name)}</span>
+            <span class="visit-chips">${chips}</span>
+          </button>`;
+        })
+        .join("");
+      const together = v.catCount > 1
+        ? `<span class="visit-together">Take ${v.catCount} cats together</span>`
+        : "";
+      return `<div class="visit-card ${v.late ? "is-late" : days <= 7 ? "is-soon" : ""}">
+        <div class="visit-head">
+          <div class="visit-date">${esc(visitDateLabel(v))}<span class="visit-when">${when}</span></div>
+          ${together}
+        </div>
+        <div class="visit-cats">${rows}</div>
+      </div>`;
+    })
+    .join("");
+
+  document.querySelectorAll("#household-list .cat-card-open").forEach((el) =>
+    el.addEventListener("click", () => openDetail(el.dataset.cat))
+  );
 }
 
 function openDetail(catId) {
