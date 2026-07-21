@@ -144,39 +144,11 @@ function recordsOf(cat, kind) {
     .sort((a, b) => a.date - b.date);
 }
 
-function statusFromDue(dueDate, messages) {
-  const t = today();
-  const delta = diffDays(dueDate, t); // positive = in future
-  if (delta < -3) {
-    return { level: "overdue", pill: "Overdue", pillClass: "pill-danger", dot: "dot-danger",
-      line: `${messages.what} was due on ${fmtDate(dueDate)}`, due: dueDate,
-      next: `${messages.what} was due on ${fmtDate(dueDate)}. Please visit your vet soon.` };
-  }
-  if (delta <= 0) {
-    return { level: "due", pill: "Due now", pillClass: "pill-warn", dot: "dot-warn",
-      line: `${messages.what} is due now`, due: dueDate,
-      next: `${messages.what} is due now.` };
-  }
-  if (delta <= 14) {
-    return { level: "soon", pill: `Due in ${delta} day${delta === 1 ? "" : "s"}`, pillClass: "pill-warn", dot: "dot-warn",
-      line: `${messages.what} due on ${fmtDate(dueDate)}`, due: dueDate,
-      next: `${messages.what} is due on ${fmtDate(dueDate)} (in ${delta} day${delta === 1 ? "" : "s"}).` };
-  }
-  return { level: "ok", pill: "On track", pillClass: "pill-ok", dot: "dot-ok",
-    line: `${messages.what} due on ${fmtDate(dueDate)}`, due: dueDate,
-    next: `${messages.what} is next due on ${fmtDate(dueDate)}.` };
-}
-
-function notEligibleStatus(eligibleOn, what) {
-  return { level: "wait", pill: "Not eligible yet", pillClass: "pill-neutral", dot: "dot-neutral",
-    line: `${what} from ${fmtDate(eligibleOn)}`, due: eligibleOn,
-    next: `Too young right now. ${what} can start from ${fmtDate(eligibleOn)}.` };
-}
-
 /* Minimum gap between two FVRCP doses in the primary series, and the
    minimum gap we leave between two different injections. */
 const FVRCP_DOSE_GAP = 21;
 const VACCINE_SPACING = 14;
+const MIN_AGE = { fvrcp: FVRCP_MIN_AGE, rabies: RABIES_MIN_AGE, deworm: DEWORM_MIN_AGE };
 
 /* The primary FVRCP course is finished only when the cat has had at least
    two doses AND the last one was given at 16 weeks of age or later. This
@@ -188,111 +160,58 @@ function fvrcpSeriesDone(dob, doses) {
   return diffDays(last.date, dob) >= FVRCP_KITTEN_CUTOFF;
 }
 
-function fvrcpStatus(cat) {
-  const dob = parseDate(cat.dob);
-  const doses = recordsOf(cat, "fvrcp");
-  const age = ageDays(dob);
-
-  if (doses.length === 0) {
-    if (age < FVRCP_MIN_AGE) return notEligibleStatus(addDays(dob, FVRCP_MIN_AGE), "First FVRCP dose");
-    return statusFromDue(addDays(dob, 8 * WEEK), { what: "First FVRCP dose" });
-  }
-
-  const last = doses[doses.length - 1];
-
-  if (!fvrcpSeriesDone(dob, doses)) {
-    const due = addDays(last.date, FVRCP_DOSE_GAP);
-    const n = doses.length + 1;
-    return statusFromDue(due, { what: `FVRCP dose ${n} (course booster)` });
-  }
-  return statusFromDue(addDays(last.date, 365), { what: "FVRCP yearly booster" });
-}
-
-function rabiesStatus(cat) {
-  const dob = parseDate(cat.dob);
-  const doses = recordsOf(cat, "rabies");
-  const age = ageDays(dob);
-
-  if (doses.length === 0) {
-    if (age < RABIES_MIN_AGE) return notEligibleStatus(addDays(dob, RABIES_MIN_AGE), "First rabies shot");
-    return statusFromDue(addDays(dob, RABIES_MIN_AGE), { what: "First rabies shot" });
-  }
-  const last = doses[doses.length - 1];
-  return statusFromDue(addDays(last.date, 365), { what: "Rabies yearly booster" });
-}
-
-function dewormStatus(cat) {
-  const dob = parseDate(cat.dob);
-  const doses = recordsOf(cat, "deworm");
-  const age = ageDays(dob);
-
-  let interval;
-  if (age < 12 * WEEK) interval = 14;
-  else if (age < 180) interval = 30;
-  else interval = 90;
-
-  if (doses.length === 0) {
-    if (age < DEWORM_MIN_AGE) return notEligibleStatus(addDays(dob, DEWORM_MIN_AGE), "First deworming");
-    return statusFromDue(addDays(dob, DEWORM_MIN_AGE), { what: "First deworming" });
-  }
-  const last = doses[doses.length - 1];
-  return statusFromDue(addDays(last.date, interval), { what: "Deworming" });
-}
-
 /* ================= Catch-up plan =================
-   Simulates the whole road ahead from what has already been given,
-   so a cat starting late (or with everything overdue) gets real dates
-   for every remaining dose instead of one vague "overdue" line.
+   Simulates the whole road ahead from what has already been given.
+   Every returned date is today or later - the moment a record is added
+   the gaps are recomputed, so a "due date" is never in the past. Each
+   event carries `late: true` when its ideal date has already gone by, so
+   we can flag it as behind schedule without ever showing a past date.
    Two injections are never planned within VACCINE_SPACING days of each
    other, and deworming is pulled 5 days before the next shot. */
 
-function buildPlan(cat) {
+function buildPlanFull(cat) {
   const dob = parseDate(cat.dob);
   const t = today();
   const horizon = addDays(t, 400);
   const events = [];
 
   const later = (a, b) => (a > b ? a : b);
+  // clamp an ideal date to today, remembering whether it was overdue
+  const clamp = (ideal) => ({ date: later(ideal, t), late: ideal < t });
 
   // --- FVRCP: finish the primary course, then the yearly booster
-  const fvrcpDoses = recordsOf(cat, "fvrcp").map((d) => ({ date: d.date }));
-  const sim = fvrcpDoses.slice();
+  const sim = recordsOf(cat, "fvrcp").map((d) => ({ date: d.date }));
   let guard = 0;
   while (!fvrcpSeriesDone(dob, sim) && guard++ < 6) {
     const last = sim[sim.length - 1];
-    let due = last
-      ? addDays(last.date, FVRCP_DOSE_GAP)
-      : addDays(dob, 8 * WEEK);
-    due = later(due, addDays(dob, FVRCP_MIN_AGE));
-    due = later(due, t);
+    let ideal = last ? addDays(last.date, FVRCP_DOSE_GAP) : addDays(dob, 8 * WEEK);
+    ideal = later(ideal, addDays(dob, FVRCP_MIN_AGE));
     // the dose that completes the course cannot land before 16 weeks of age
-    if (sim.length >= 1) due = later(due, addDays(dob, FVRCP_KITTEN_CUTOFF));
+    if (sim.length >= 1) ideal = later(ideal, addDays(dob, FVRCP_KITTEN_CUTOFF));
+    const { date, late } = clamp(ideal);
     events.push({
-      kind: "fvrcp",
-      date: due,
+      kind: "fvrcp", date, late,
       title: sim.length === 0 ? "FVRCP first dose" : `FVRCP dose ${sim.length + 1}`,
       note: "Completes the core course",
     });
-    sim.push({ date: due });
+    sim.push({ date });
   }
   const lastFvrcp = sim[sim.length - 1];
   if (lastFvrcp) {
     const yearly = addDays(lastFvrcp.date, 365);
-    if (yearly <= horizon) {
-      events.push({ kind: "fvrcp", date: yearly, title: "FVRCP yearly booster", note: "Once a year after that" });
-    }
+    if (yearly <= horizon) events.push({ kind: "fvrcp", date: yearly, late: false, title: "FVRCP yearly booster", note: "Once a year after that" });
   }
 
   // --- Rabies
   const rabies = recordsOf(cat, "rabies");
   if (rabies.length === 0) {
-    let due = later(addDays(dob, RABIES_MIN_AGE), t);
-    events.push({ kind: "rabies", date: due, title: "Rabies first shot", note: "From 12 weeks of age" });
-    const boost = addDays(due, 365);
-    if (boost <= horizon) events.push({ kind: "rabies", date: boost, title: "Rabies yearly booster", note: "Once a year after that" });
+    const { date, late } = clamp(addDays(dob, RABIES_MIN_AGE));
+    events.push({ kind: "rabies", date, late, title: "Rabies first shot", note: "From 12 weeks of age" });
+    const boost = addDays(date, 365);
+    if (boost <= horizon) events.push({ kind: "rabies", date: boost, late: false, title: "Rabies yearly booster", note: "Once a year after that" });
   } else {
-    const due = addDays(rabies[rabies.length - 1].date, 365);
-    if (due <= horizon) events.push({ kind: "rabies", date: due, title: "Rabies yearly booster", note: "Once a year" });
+    const { date, late } = clamp(addDays(rabies[rabies.length - 1].date, 365));
+    if (date <= horizon) events.push({ kind: "rabies", date, late, title: "Rabies yearly booster", note: "Once a year" });
   }
 
   // --- Space injections apart so two shots are never given together.
@@ -312,29 +231,31 @@ function buildPlan(cat) {
     }
     prev = shot.date;
   }
-  shots.sort((a, b) => a.date - b.date);
 
   // --- Deworming: its own rhythm, plus one 5 days before the next shot
   const dw = recordsOf(cat, "deworm");
   let dwLast = dw.length ? dw[dw.length - 1].date : null;
-  let cursor = dwLast ? dwLast : later(addDays(dob, DEWORM_MIN_AGE), t);
-  if (dwLast) {
-    const ageNow = ageDays(dob);
-    const interval = ageNow < 12 * WEEK ? 14 : ageNow < 180 ? 30 : 90;
-    cursor = addDays(dwLast, interval);
-  }
-  cursor = later(cursor, t);
+  const ageNow = ageDays(dob);
+  const intervalFor = (a) => (a < 12 * WEEK ? 14 : a < 180 ? 30 : 90);
+  let idealFirst = dwLast ? addDays(dwLast, intervalFor(ageNow)) : addDays(dob, DEWORM_MIN_AGE);
+  let cursor = later(idealFirst, t);
+  let firstDeworm = true;
   let dguard = 0;
-  while (cursor <= horizon && dguard++ < 8) {
+  while (cursor <= horizon && dguard++ < 10) {
     const ageAt = diffDays(cursor, dob);
-    events.push({ kind: "deworm", date: new Date(cursor), title: "Deworming tablet", note: "Keeps worms away" });
-    const interval = ageAt < 12 * WEEK ? 14 : ageAt < 180 ? 30 : 90;
-    cursor = addDays(cursor, interval);
+    events.push({
+      kind: "deworm", date: new Date(cursor),
+      late: firstDeworm && idealFirst < t,
+      title: dwLast || !firstDeworm ? "Deworming tablet" : "First deworming",
+      note: "Keeps worms away",
+    });
+    firstDeworm = false;
+    cursor = addDays(cursor, intervalFor(ageAt));
   }
 
   // A deworming 5 days before the next shot, but only if the cat has not
   // been dewormed recently: a dose within the previous month still counts.
-  const firstShot = shots[0];
+  const firstShot = shots.sort((a, b) => a.date - b.date)[0];
   if (firstShot) {
     const pre = addDays(firstShot.date, -5);
     const coveredByGiven = dwLast && diffDays(firstShot.date, dwLast) <= 30;
@@ -342,17 +263,62 @@ function buildPlan(cat) {
       (e) => e.kind === "deworm" && diffDays(firstShot.date, e.date) >= 0 && diffDays(firstShot.date, e.date) <= 30
     );
     if (pre >= t && !coveredByGiven && !coveredByPlanned) {
-      events.push({ kind: "deworm", date: pre, title: "Deworming before the shot", note: "5 days before the vaccine" });
+      events.push({ kind: "deworm", date: pre, late: false, title: "Deworming before the shot", note: "5 days before the vaccine" });
     }
   }
 
-  // keep every injection, but only the next couple of deworming doses so
-  // the yearly boosters stay visible
-  const upcoming = events.filter((e) => e.date >= t && e.date <= horizon).sort((a, b) => a.date - b.date);
+  return events
+    .filter((e) => e.date >= t && e.date <= horizon)
+    .sort((a, b) => a.date - b.date);
+}
+
+/* Trimmed view for the "Full schedule" list: keep every injection but only
+   the next couple of deworming doses so the yearly boosters stay visible. */
+function buildPlan(cat) {
   let dwShown = 0;
-  return upcoming
+  return buildPlanFull(cat)
     .filter((e) => (e.kind === "deworm" ? ++dwShown <= 2 : true))
     .slice(0, 7);
+}
+
+/* Per-track status, always derived from the forward plan so the date shown
+   is today or later. `late` marks it as behind schedule. */
+function trackStatus(cat, kind, plan) {
+  const dob = parseDate(cat.dob);
+  const given = recordsOf(cat, kind);
+  const t = today();
+  const ev = plan.find((e) => e.kind === kind);
+
+  if (given.length === 0 && ageDays(dob) < MIN_AGE[kind]) {
+    const on = addDays(dob, MIN_AGE[kind]);
+    return { level: "wait", pill: "Not eligible yet", pillClass: "pill-neutral", dot: "dot-neutral",
+      due: on, line: `Can start from ${fmtDate(on)}` };
+  }
+  if (!ev) {
+    return { level: "ok", pill: "Up to date", pillClass: "pill-ok", dot: "dot-ok",
+      due: null, line: "Up to date" };
+  }
+
+  const days = diffDays(ev.date, t);
+  const whenLine = days <= 0 ? "due now" : `on ${fmtDate(ev.date)}`;
+  if (ev.late && days <= 0) {
+    return { level: "due", pill: "Do now", pillClass: "pill-danger", dot: "dot-danger",
+      due: ev.date, line: `${ev.title} ${whenLine}` };
+  }
+  if (ev.late) {
+    return { level: "soon", pill: "Catching up", pillClass: "pill-warn", dot: "dot-warn",
+      due: ev.date, line: `${ev.title} on ${fmtDate(ev.date)}` };
+  }
+  if (days === 0) {
+    return { level: "due", pill: "Due today", pillClass: "pill-warn", dot: "dot-warn",
+      due: ev.date, line: `${ev.title} due today` };
+  }
+  if (days <= 14) {
+    return { level: "soon", pill: `In ${days} day${days === 1 ? "" : "s"}`, pillClass: "pill-warn", dot: "dot-warn",
+      due: ev.date, line: `${ev.title} on ${fmtDate(ev.date)}` };
+  }
+  return { level: "ok", pill: "On track", pillClass: "pill-ok", dot: "dot-ok",
+    due: ev.date, line: `${ev.title} on ${fmtDate(ev.date)}` };
 }
 
 function planHtml(cat) {
@@ -379,7 +345,8 @@ function planHtml(cat) {
   </details>`;
 }
 
-function catTracks(cat) {
+function catTracks(cat, plan) {
+  plan = plan || buildPlanFull(cat);
   const dob = parseDate(cat.dob);
   const age = ageDays(dob);
   const dewormInterval = age < 12 * WEEK ? "every 2 weeks" : age < 180 ? "every month" : "every 3 months";
@@ -391,7 +358,7 @@ function catTracks(cat) {
       note: "Schedule: first dose at 6 to 8 weeks, then a booster every 3 to 4 weeks until 16 weeks of age, one booster at 1 year, then a yearly booster.",
       brands: BRANDS.fvrcp,
       cost: COST.fvrcp,
-      status: fvrcpStatus(cat),
+      status: trackStatus(cat, "fvrcp", plan),
     },
     {
       key: "rabies",
@@ -400,7 +367,7 @@ function catTracks(cat) {
       note: "Schedule: first shot at 12 weeks or older, a booster at 1 year, then a yearly booster.",
       brands: BRANDS.rabies,
       cost: COST.rabies,
-      status: rabiesStatus(cat),
+      status: trackStatus(cat, "rabies", plan),
     },
     {
       key: "deworm",
@@ -409,7 +376,7 @@ function catTracks(cat) {
       note: `Schedule at this age: ${dewormInterval}. Kittens: every 2 weeks from 2 weeks of age until 12 weeks, then monthly until 6 months, then every 3 months for life. Tip: deworm 3 to 7 days before the first vaccine shot; after that, both follow their own schedules.`,
       brands: BRANDS.deworm,
       cost: COST.deworm,
-      status: dewormStatus(cat),
+      status: trackStatus(cat, "deworm", plan),
     },
   ];
 }
@@ -592,6 +559,7 @@ function show(view) {
   $("view-app").hidden = view === "auth";
   $("view-dashboard").hidden = view !== "dashboard";
   $("view-detail").hidden = view !== "detail";
+  $("view-family").hidden = view !== "family";
   window.scrollTo(0, 0);
 }
 
@@ -608,13 +576,14 @@ function renderDashboard() {
   const items = [];
   for (const cat of cats) {
     for (const t of catTracks(cat)) {
-      if (["overdue", "due", "soon"].includes(t.status.level)) {
+      if (["due", "soon"].includes(t.status.level)) {
         items.push({ cat, track: t });
       }
     }
   }
   items.sort((a, b) => a.track.status.due - b.track.status.due);
 
+  $("family-btn").hidden = cats.length < 2;
   $("reminders-section").hidden = items.length === 0;
   $("reminders-list").innerHTML = items
     .map(({ cat, track }) => {
@@ -702,6 +671,8 @@ function renderDetail() {
 
     ${spendHtml(cat)}
 
+    ${familySectionHtml(cat)}
+
     <details class="drop">
       <summary><span>Quick guide and eligibility</span></summary>
       <div class="drop-body">
@@ -729,6 +700,145 @@ function renderDetail() {
   );
   $("delete-cat-btn").addEventListener("click", deleteCat);
   $("change-photo-btn").addEventListener("click", () => $("detail-photo-input").click());
+  const famBtn = $("edit-family-btn");
+  if (famBtn) famBtn.addEventListener("click", () => openFamilyModal(cat.id));
+  document.querySelectorAll(".relative-chip").forEach((el) =>
+    el.addEventListener("click", () => openDetail(el.dataset.cat))
+  );
+}
+
+/* ================= Family ================= */
+
+function catById(id) {
+  return state.data.cats.find((c) => c.id === id) || null;
+}
+
+function childrenOf(catId) {
+  // a child attaches to one primary parent (mother if set, else father)
+  return state.data.cats.filter((c) => (c.mother_id || c.father_id) === catId);
+}
+
+function relativeChip(cat, role) {
+  if (!cat) return "";
+  const inner = cat.photo
+    ? `<span class="rel-avatar"><img src="${cat.photo}" alt="" /></span>`
+    : `<span class="rel-avatar">${CAT_SVG}</span>`;
+  return `<button type="button" class="relative-chip" data-cat="${cat.id}">
+    ${inner}
+    <span class="rel-text"><span class="rel-role">${role}</span><span class="rel-name">${esc(cat.name)}</span></span>
+  </button>`;
+}
+
+function familySectionHtml(cat) {
+  const mother = catById(cat.mother_id);
+  const father = catById(cat.father_id);
+  const kids = childrenOf(cat.id);
+  const hasAny = mother || father || kids.length;
+  const canLink = state.data.cats.length > 1;
+
+  let body;
+  if (!hasAny) {
+    body = `<p class="muted fam-empty">No relatives linked yet.${canLink ? "" : " Add another cat first."}</p>`;
+  } else {
+    const parents = (mother || father)
+      ? `<div class="fam-group"><div class="fam-group-label">Parents</div><div class="rel-row">${relativeChip(mother, "Mother")}${relativeChip(father, "Father")}</div></div>`
+      : "";
+    const children = kids.length
+      ? `<div class="fam-group"><div class="fam-group-label">Kittens</div><div class="rel-row">${kids.map((k) => relativeChip(k, k.gender === "Male" ? "Son" : k.gender === "Female" ? "Daughter" : "Kitten")).join("")}</div></div>`
+      : "";
+    body = parents + children;
+  }
+
+  return `<details class="drop" ${hasAny ? "open" : ""}>
+    <summary><span>Family</span></summary>
+    <div class="drop-body">
+      ${body}
+      ${canLink ? `<button type="button" class="btn btn-ghost" id="edit-family-btn">${mother || father ? "Edit parents" : "Set parents"}</button>` : ""}
+    </div>
+  </details>`;
+}
+
+function openFamilyModal(catId) {
+  const cat = catById(catId);
+  const others = state.data.cats.filter((c) => c.id !== catId);
+  $("modal-family-sub").textContent = `Pick ${cat.name}'s parents from your other cats.`;
+  const opts = (selected) =>
+    `<option value="">Not in CatCare</option>` +
+    others.map((c) => `<option value="${c.id}"${c.id === selected ? " selected" : ""}>${esc(c.name)}${c.gender ? " (" + esc(c.gender) + ")" : ""}</option>`).join("");
+  $("fam-mother").innerHTML = opts(cat.mother_id);
+  $("fam-father").innerHTML = opts(cat.father_id);
+  $("family-error").hidden = true;
+  $("modal-family").hidden = false;
+  $("modal-family").dataset.cat = catId;
+}
+
+$("family-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("family-submit");
+  const errEl = $("family-error");
+  errEl.hidden = true;
+  const catId = $("modal-family").dataset.cat;
+  const mother = $("fam-mother").value || null;
+  const father = $("fam-father").value || null;
+  if (mother && mother === father) {
+    errEl.textContent = "Mother and father cannot be the same cat.";
+    errEl.hidden = false;
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+  try {
+    state.data = await rpc("cc_set_family", {
+      ...creds(), p_cat_id: catId, p_mother_id: mother, p_father_id: father,
+    });
+    $("modal-family").hidden = true;
+    renderDetail();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.hidden = false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Save";
+  }
+});
+
+/* ---------- Full family tree ---------- */
+
+function familyTreeNode(cat) {
+  const kids = childrenOf(cat.id);
+  const coParentIds = new Set();
+  kids.forEach((k) => {
+    const other = k.mother_id === cat.id ? k.father_id : k.mother_id;
+    if (other && other !== cat.id) coParentIds.add(other);
+  });
+  const coParents = [...coParentIds].map((id) => catById(id)).filter(Boolean);
+  const avatar = cat.photo
+    ? `<span class="tree-avatar"><img src="${cat.photo}" alt="" /></span>`
+    : `<span class="tree-avatar">${CAT_SVG}</span>`;
+  const sub = [cat.gender, cat.breed].filter(Boolean).join(" · ");
+  const co = coParents.length ? `<span class="tree-co">with ${coParents.map((c) => esc(c.name)).join(", ")}</span>` : "";
+  return `<li>
+    <button type="button" class="tree-node relative-chip" data-cat="${cat.id}">
+      ${avatar}
+      <span class="tree-info"><span class="tree-name">${esc(cat.name)}</span>${sub ? `<span class="tree-sub">${esc(sub)}</span>` : ""}${co}</span>
+    </button>
+    ${kids.length ? `<ul>${kids.map(familyTreeNode).join("")}</ul>` : ""}
+  </li>`;
+}
+
+function renderFamily() {
+  const cats = state.data.cats;
+  // roots: cats with no linked parent among this user's cats
+  const roots = cats.filter((c) => {
+    const primary = c.mother_id || c.father_id;
+    return !primary || !catById(primary);
+  });
+  $("family-content").innerHTML = roots.length
+    ? `<ul class="tree">${roots.map(familyTreeNode).join("")}</ul>`
+    : `<p class="muted">No cats yet.</p>`;
+  document.querySelectorAll("#family-content .relative-chip").forEach((el) =>
+    el.addEventListener("click", () => openDetail(el.dataset.cat))
+  );
 }
 
 /* Suggest which product to use: whatever was used last for this cat,
@@ -754,13 +864,13 @@ function nextActionHtml(cat) {
 
   const t = today();
   const days = diffDays(next.date, t);
-  const overdue = catTracks(cat).some((x) => x.status.level === "overdue" && x.key === next.kind);
 
   const when = days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
   const brand = suggestBrand(cat, next.kind);
 
   // Something can be late yet still be scheduled ahead, because we keep a
   // two week gap between injections. Only call it overdue when it is due now.
+  const overdue = !!next.late;
   const lateNow = overdue && days <= 0;
   const eyebrow = lateNow
     ? "Overdue, do this now"
@@ -812,9 +922,11 @@ function trackCard(cat, t) {
     : `<div class="history-empty">No records yet.</div>`;
 
   const btnLabel = { fvrcp: "Add vaccine record", rabies: "Add vaccine record", deworm: "Add deworming record" }[t.key];
-  const due = t.status.level === "wait"
-    ? `From ${fmtDate(t.status.due)}`
-    : fmtDate(t.status.due);
+  const due = t.status.due == null
+    ? "Up to date"
+    : t.status.level === "wait"
+      ? `From ${fmtDate(t.status.due)}`
+      : fmtDate(t.status.due);
 
   return `<details class="track">
     <summary class="track-sum">
@@ -947,6 +1059,8 @@ $("logout-btn").addEventListener("click", () => {
 
 $("home-btn").addEventListener("click", () => { renderDashboard(); show("dashboard"); });
 $("back-btn").addEventListener("click", () => { renderDashboard(); show("dashboard"); });
+$("family-btn").addEventListener("click", () => { renderFamily(); show("family"); });
+$("family-back-btn").addEventListener("click", () => { renderDashboard(); show("dashboard"); });
 
 /* ================= Cat modal ================= */
 

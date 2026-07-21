@@ -105,10 +105,16 @@
       <section>
         <div class="section-head">
           <h2 class="section-title">Your cats</h2>
-          <button type="button" class="btn btn-primary" id="add-cat-btn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="icon"><path d="M12 5v14M5 12h14"/></svg>
-            Add a cat
-          </button>
+          <div class="section-actions">
+            <button type="button" class="btn btn-ghost" id="family-btn" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="icon"><circle cx="12" cy="5" r="2.4"/><circle cx="5" cy="18" r="2.4"/><circle cx="19" cy="18" r="2.4"/><path d="M12 7.4v4M12 11.4H5.5a.5.5 0 0 0-.5.5v3.7M12 11.4h6.5a.5.5 0 0 1 .5.5v3.7"/></svg>
+              Family tree
+            </button>
+            <button type="button" class="btn btn-primary" id="add-cat-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" class="icon"><path d="M12 5v14M5 12h14"/></svg>
+              Add a cat
+            </button>
+          </div>
         </div>
         <div id="cats-grid" class="cats-grid"></div>
       </section>
@@ -127,6 +133,17 @@
       </button>
       <div id="detail-content"></div>
       <input type="file" id="detail-photo-input" accept="image/*" hidden />
+    </main>
+
+    <!-- Family tree -->
+    <main id="view-family" class="page" hidden>
+      <button type="button" class="back-link" id="family-back-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="icon"><path d="M15 18l-6-6 6-6"/></svg>
+        All cats
+      </button>
+      <h1 class="family-h1">Family tree</h1>
+      <p class="muted family-lead">Cats linked by parent. Set a cat's mother and father from its own page.</p>
+      <div id="family-content"></div>
     </main>
   </div>
 
@@ -189,6 +206,29 @@
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" data-close>Cancel</button>
           <button type="submit" class="btn btn-primary" id="cat-submit">Save cat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-family" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-family-title">
+      <h2 id="modal-family-title">Set parents</h2>
+      <p class="muted" id="modal-family-sub"></p>
+      <form id="family-form" novalidate>
+        <div class="field">
+          <label for="fam-mother">Mother</label>
+          <select id="fam-mother"></select>
+        </div>
+        <div class="field">
+          <label for="fam-father">Father</label>
+          <select id="fam-father"></select>
+        </div>
+        <p class="hint">Only your other cats appear here. Leave blank if the parent is not in CatCare.</p>
+        <p class="form-error" id="family-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="family-submit">Save</button>
         </div>
       </form>
     </div>
